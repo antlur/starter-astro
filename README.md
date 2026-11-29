@@ -238,6 +238,8 @@ The Starter generates JSON-LD from the same content it renders. The home page de
 
 Use `SITE_URL` for absolute page identifiers and URLs. The Starter does not fetch Backstage's account-wide structured-data document; existing Backstage and SDK consumers can still use that endpoint.
 
+For locations with multiple hour groups, label the main schedule **Regular Hours**. Only an identifiable business schedule and dated exceptions are included in opening-hours JSON-LD. Other schedules, such as brunch or bar hours, still display on the page.
+
 ## Cloudflare Workers Static Assets
 
 Wrangler serves the existing static `dist` output. The configuration uses Astro's folder-style routes, returns a native 404 for missing assets, and does not enable SPA fallback or include a Worker script. Change the generic `name` in `wrangler.jsonc` to a unique Worker name for the target account before deploying. No account ID, zone, route, or secret belongs in that file. Netlify remains configured for fixture-backed deploy previews.

@@ -324,8 +324,24 @@ export const upcomingLocationSpecialHours = (
     .toSorted((left, right) => left.date.localeCompare(right.date));
 };
 
+const businessHourRows = (value: unknown): Record<string, unknown>[] => {
+  if (!Array.isArray(value)) return [];
+
+  const rows = value.filter(isRecord);
+  const primary = rows.filter((row) => Array.isArray(row.days)
+    && /^(?:(?:regular|business|opening) )?hours$/i.test(optionalString(row.label) ?? ""));
+  if (primary.length > 0) return primary.length === 1 ? locationHourRows(primary) : [];
+
+  const unnamed = rows.filter((row) => Array.isArray(row.days) && !optionalString(row.label));
+  const flat = rows.filter((row) => !Array.isArray(row.days));
+  if (unnamed.length === 0) return flat;
+
+  // Two unlabeled schedules don't identify which hours describe the business.
+  return unnamed.length === 1 && flat.length === 0 ? locationHourRows(unnamed) : [];
+};
+
 export const normalizeLocationOpeningHours = (value: unknown): SiteLocationOpeningHoursSpecification[] =>
-  locationHourRows(value).flatMap((row) => {
+  businessHourRows(value).flatMap((row) => {
     if (row.hidden === true) return [];
 
     const day = optionalString(row.day ?? row.name);

@@ -516,6 +516,13 @@ test("publishes page-specific JSON-LD only for visible supported routes", async 
       ]);
       assert.ok(Array.isArray(locationSchema.openingHoursSpecification));
       assert.ok(locationSchema.openingHoursSpecification.some((hours) =>
+        hours.validFrom === "2030-12-25" && hours.opens === "00:00" && hours.closes === "00:00",
+      ), "Dated holiday exceptions stay in JSON-LD.");
+      assert.ok(locationSchema.openingHoursSpecification.every((hours) => hours.opens !== "09:00"),
+        "Brunch hours are not business opening hours.");
+      assert.match(await multi.readHtml("locations/market-street/index.html"), />Brunch Hours<\//,
+        "The service schedule remains visible.");
+      assert.ok(locationSchema.openingHoursSpecification.some((hours) =>
         typeof hours === "object"
         && hours !== null
         && (hours as Record<string, unknown>).dayOfWeek === "https://schema.org/Monday"
