@@ -566,6 +566,22 @@ test("publishes page-specific JSON-LD only for visible supported routes", async 
       const privateEventSchema = oneSchemaOfType(jsonLdDocuments(privateEventHtml), "Event");
       assert.equal(Object.hasOwn(privateEventSchema, "location"), false, "A private location must not appear as a venue.");
       assert.doesNotMatch(privateEventHtml, /Private Test Kitchen|<address class="event-detail__location"/);
+
+      const customEventHtml = await multi.readHtml("events/market-festival/index.html");
+      const customEventSchema = oneSchemaOfType(jsonLdDocuments(customEventHtml), "Event");
+      assert.deepEqual(customEventSchema.location, {
+        "@type": "Place",
+        name: "Union Hall",
+        address: {
+          "@type": "PostalAddress",
+          streetAddress: "19 Central Street",
+          addressLocality: "Example City",
+          addressRegion: "IL",
+          postalCode: "60607",
+          addressCountry: "US",
+        },
+      });
+      assert.match(customEventHtml, /<address class="event-detail__location"[^>]*>\s*<strong[^>]*>Union Hall<\/strong>\s*<span[^>]*>19 Central Street<\/span>/);
     } finally {
       await multi.cleanup();
     }

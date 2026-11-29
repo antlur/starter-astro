@@ -15,9 +15,10 @@ interface Props {
 const { kind, events, event, locations, indexPath = null } = Astro.props;
 const publicLocations = locations.filter(isPublicLocation);
 const indexLocation = kind === "index" ? resolveUnambiguousEventLocation(publicLocations) : null;
-const venue = kind === "detail" && event?.venueLocationId
-  ? publicLocations.find((location) => location.id === event.venueLocationId)
-  : undefined;
+const eventVenue = kind === "detail" ? event?.venue : undefined;
+const venue = eventVenue?.type === "location"
+  ? publicLocations.find((location) => location.id === eventVenue.locationId)
+  : eventVenue;
 const sortedUpcoming = [...events]
   .filter((candidate) => Date.parse(candidate.endTime ?? candidate.startTime) >= Date.now())
   .sort((left, right) => Date.parse(left.startTime) - Date.parse(right.startTime));

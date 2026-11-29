@@ -410,7 +410,7 @@ test("resolved Events collections retain timezone, canonical path and detail ven
       value: {
         type: "event",
         data: resolvedEvent,
-        meta: { id: existingEvent.id, type: "event", path: "/happenings/supper/", venue_location_id: "venue-1" },
+        meta: { id: existingEvent.id, type: "event", path: "/happenings/supper/", venue: { type: "location", location_id: "venue-1" } },
       },
     },
   ];
@@ -426,9 +426,9 @@ test("resolved Events collections retain timezone, canonical path and detail ven
     assert.equal(result.events.length, 1);
     assert.equal(result.events[0].timezone, "America/Chicago");
     assert.equal(result.events[0].publicPath, "/happenings/supper/");
-    assert.equal(result.events[0].venueLocationId, "venue-1");
+    assert.deepEqual(result.events[0].venue, { type: "location", locationId: "venue-1" });
   }
-  assert.equal(addResolvedModuleContent(source, resolutions.slice(0, 1)).events[0].venueLocationId, undefined);
+  assert.equal(addResolvedModuleContent(source, resolutions.slice(0, 1)).events[0].venue, undefined);
 });
 
 test("canonical route type and ID own paths when module slugs overlap", () => {
