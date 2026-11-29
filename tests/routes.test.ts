@@ -384,7 +384,7 @@ test("resolved Press indexes hydrate only records with canonical public detail r
   }]);
 });
 
-test("resolved Events collections retain timezone enrichment and canonical public paths", () => {
+test("resolved Events collections retain timezone, canonical path and detail venue in either resolution order", () => {
   const existingEvent = {
     ...fixtureSiteContent.events[0],
     id: "event-resolved",
@@ -403,27 +403,32 @@ test("resolved Events collections retain timezone enrichment and canonical publi
   const resolutions = [
     {
       path: "/happenings/",
-      value: { type: "events", data: [resolvedEvent], meta: { id: null, type: "events", path: "/happenings/" } },
+      value: { type: "events", data: [{ ...resolvedEvent, location_id: "ignored" }], meta: { id: null, type: "events", path: "/happenings/" } },
     },
     {
       path: "/happenings/supper/",
       value: {
         type: "event",
         data: resolvedEvent,
-        meta: { id: existingEvent.id, type: "event", path: "/happenings/supper/" },
+        meta: { id: existingEvent.id, type: "event", path: "/happenings/supper/", venue_location_id: "venue-1" },
       },
     },
   ];
 
-  const result = addResolvedModuleContent({
+  const source = {
     ...fixtureSiteContent,
     events: [existingEvent],
     locations: [{ ...fixtureSiteContent.locations[0], timezone: "America/Chicago" }],
-  }, resolutions);
+  };
 
-  assert.equal(result.events.length, 1);
-  assert.equal(result.events[0].timezone, "America/Chicago");
-  assert.equal(result.events[0].publicPath, "/happenings/supper/");
+  for (const order of [resolutions, [...resolutions].reverse()]) {
+    const result = addResolvedModuleContent(source, order);
+    assert.equal(result.events.length, 1);
+    assert.equal(result.events[0].timezone, "America/Chicago");
+    assert.equal(result.events[0].publicPath, "/happenings/supper/");
+    assert.equal(result.events[0].venueLocationId, "venue-1");
+  }
+  assert.equal(addResolvedModuleContent(source, resolutions.slice(0, 1)).events[0].venueLocationId, undefined);
 });
 
 test("canonical route type and ID own paths when module slugs overlap", () => {

@@ -5,6 +5,7 @@ export interface SiteEvent {
   id: string;
   slug: string;
   publicPath: string | null;
+  venueLocationId?: string;
   title: string;
   featured: boolean;
   startTime: string;

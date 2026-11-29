@@ -91,6 +91,7 @@ export const addResolvedModuleContent = (
   const events = [...content.events];
   const pressReleases = [...content.pressReleases];
   const detailPaths = new Map<string, string>();
+  const venueIdsByEventId = new Map<string, string>();
 
   for (const entry of resolutions) {
     if (!isRecord(entry.value) || !isRecord(entry.value.meta)) continue;
@@ -171,6 +172,10 @@ export const addResolvedModuleContent = (
       const event = normalizeEvent(data);
       if (event.id !== recordId) throw new Error(`Backstage resolved ${path} to a different event ID.`);
       replaceResolvedEvent(event, path);
+      const venueId = entry.value.meta.venue_location_id;
+      if (entry.value.type === "event" && typeof venueId === "string" && venueId.trim()) {
+        venueIdsByEventId.set(event.id, venueId.trim());
+      }
     } else if (type === "press") {
       const release = normalizePressRelease(data);
       if (release.id !== recordId) throw new Error(`Backstage resolved ${path} to a different press ID.`);
@@ -179,10 +184,14 @@ export const addResolvedModuleContent = (
   }
 
   const locationTimezones = locations.map((location) => location.timezone);
-  const enrichedEvents = events.map((event) => ({
-    ...event,
-    timezone: resolveEventTimezone(event.timezone, locationTimezones),
-  }));
+  const enrichedEvents = events.map((event) => {
+    const venueLocationId = venueIdsByEventId.get(event.id);
+    return {
+      ...event,
+      ...(venueLocationId ? { venueLocationId } : {}),
+      timezone: resolveEventTimezone(event.timezone, locationTimezones),
+    };
+  });
 
   return { ...content, menus, locations, events: enrichedEvents, pressReleases };
 };

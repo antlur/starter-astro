@@ -1,6 +1,6 @@
 ---
 import { eventScheduleLabels, resolveUnambiguousEventLocation, type SiteEvent } from "../lib/backstage/events";
-import type { SiteLocation } from "../lib/backstage/locations";
+import { isPublicLocation, type SiteLocation } from "../lib/backstage/locations";
 import { richTextToPlainText, sanitizeRichText } from "../lib/sanitize-rich-text";
 import JsonLd from "./JsonLd.astro";
 
@@ -13,16 +13,18 @@ interface Props {
 }
 
 const { kind, events, event, locations, indexPath = null } = Astro.props;
-const location = resolveUnambiguousEventLocation(locations);
+const publicLocations = locations.filter(isPublicLocation);
+const indexLocation = kind === "index" ? resolveUnambiguousEventLocation(publicLocations) : null;
+const venue = kind === "detail" && event?.venueLocationId
+  ? publicLocations.find((location) => location.id === event.venueLocationId)
+  : undefined;
 const sortedUpcoming = [...events]
   .filter((candidate) => Date.parse(candidate.endTime ?? candidate.startTime) >= Date.now())
   .sort((left, right) => Date.parse(left.startTime) - Date.parse(right.startTime));
-const schemaLocation = location?.addressLines.length ? {
+const schemaLocation = venue?.postalAddress?.streetAddress ? {
   "@type": "Place",
-  name: location.name,
-  address: location.postalAddress
-    ? { "@type": "PostalAddress", ...location.postalAddress }
-    : location.addressLines.join(", "),
+  name: venue.name,
+  address: { "@type": "PostalAddress", ...venue.postalAddress },
 } : undefined;
 const eventJsonLd = kind === "detail" && event ? {
   "@context": "https://schema.org",
@@ -48,7 +50,7 @@ const eventDescription = event?.description ? sanitizeRichText(event.description
       <header class="event-page__intro">
         <p class="event-page__eyebrow">Gather with us</p>
         <h1 id="event-page-title">Events</h1>
-        <p>See what is coming up at {location?.name ?? "our restaurant"}.</p>
+        <p>See what is coming up at {indexLocation?.name ?? "our restaurant"}.</p>
       </header>
       {sortedUpcoming.length > 0 ? (
         <div class="event-list">
@@ -85,10 +87,10 @@ const eventDescription = event?.description ? sanitizeRichText(event.description
       {event.shortDescription && <p class="event-detail__summary">{event.shortDescription}</p>}
       {event.imageUrl && <img class="event-detail__image" src={event.imageUrl} alt={event.imageAlt} width={event.imageWidth ?? 1600} height={event.imageHeight ?? 800} loading="lazy" decoding="async" />}
       {eventDescription && <div class="event-detail__content" set:html={eventDescription} />}
-      {location && (
+      {venue && (
         <address class="event-detail__location">
-          <strong>{location.name}</strong>
-          {location.addressLines.map((line) => <span>{line}</span>)}
+          <strong>{venue.name}</strong>
+          {venue.addressLines.map((line) => <span>{line}</span>)}
         </address>
       )}
       {event.ticketUrl && <a class="event-detail__tickets" href={event.ticketUrl} target="_blank" rel="noopener noreferrer">Get tickets</a>}

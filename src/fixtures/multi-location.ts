@@ -107,19 +107,30 @@ const communitySupper = {
   title: "Community Supper",
   start_time: "2099-07-10T22:00:00Z",
 };
-const resolveRoute = (path: string, type: string, data: unknown, id: string | null, location?: unknown) =>
-  [path, { type, data, meta: { id, type, path, ...(location === undefined ? {} : { location }) } }] as const;
+const kitchenWorkshop = {
+  id: "fixture-kitchen-workshop",
+  slug: "kitchen-workshop",
+  title: "Kitchen Workshop",
+  start_time: "2099-07-12T22:00:00Z",
+};
+const resolveRoute = (path: string, type: string, data: unknown, id: string | null, extraMeta = {}) =>
+  [path, { type, data, meta: { id, type, path, ...extraMeta } }] as const;
 
 export const multiLocationRouteResolutions: Record<string, unknown> = Object.fromEntries([
   resolveRoute("/locations/", "locations", rawLocations, null),
-  resolveRoute("/events/", "events", [communitySupper], null),
-  resolveRoute("/events/community-supper/", "event", communitySupper, communitySupper.id),
+  resolveRoute("/events/", "events", [communitySupper, kitchenWorkshop], null),
+  resolveRoute("/events/community-supper/", "event", communitySupper, communitySupper.id, {
+    venue_location_id: publicLocations[1].id,
+  }),
+  resolveRoute("/events/kitchen-workshop/", "event", kitchenWorkshop, kitchenWorkshop.id, {
+    venue_location_id: hiddenLocation.id,
+  }),
   ...publicLocations.flatMap((location) => {
     const path = `/locations/${location.slug}/`;
     return [
       resolveRoute(path, "location", location, location.id),
       ...location.menus.map((menu) =>
-        resolveRoute(`${path}menu/${menu.slug}/`, "menu", menu, menu.id, location),
+        resolveRoute(`${path}menu/${menu.slug}/`, "menu", menu, menu.id, { location }),
       ),
     ];
   }),
@@ -231,7 +242,7 @@ export const multiLocationSiteContent: SiteContent = {
   alerts: [],
   menus: [allDay, marketBrunch, riverSupper].map((menu) => normalizeMenu(menu)),
   locations: rawLocations.map(normalizeLocation),
-  events: [normalizeEvent(communitySupper)],
+  events: [communitySupper, kitchenWorkshop].map(normalizeEvent),
   pressReleases: [],
 };
 
