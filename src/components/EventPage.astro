@@ -1,7 +1,8 @@
 ---
 import { eventScheduleLabels, resolveUnambiguousEventLocation, type SiteEvent } from "../lib/backstage/events";
 import type { SiteLocation } from "../lib/backstage/locations";
-import { sanitizeRichText } from "../lib/sanitize-rich-text";
+import { richTextToPlainText, sanitizeRichText } from "../lib/sanitize-rich-text";
+import JsonLd from "./JsonLd.astro";
 
 interface Props {
   kind: "index" | "detail";
@@ -16,28 +17,30 @@ const location = resolveUnambiguousEventLocation(locations);
 const sortedUpcoming = [...events]
   .filter((candidate) => Date.parse(candidate.endTime ?? candidate.startTime) >= Date.now())
   .sort((left, right) => Date.parse(left.startTime) - Date.parse(right.startTime));
-const schemaLocation = location ? {
+const schemaLocation = location?.addressLines.length ? {
   "@type": "Place",
   name: location.name,
-  address: location.addressLines.join(", "),
+  address: location.postalAddress
+    ? { "@type": "PostalAddress", ...location.postalAddress }
+    : location.addressLines.join(", "),
 } : undefined;
-const eventJsonLd = event ? JSON.stringify({
+const eventJsonLd = kind === "detail" && event ? {
   "@context": "https://schema.org",
   "@type": "Event",
   name: event.title,
   startDate: event.startTime,
   endDate: event.endTime ?? undefined,
-  description: event.shortDescription ?? event.title,
+  description: richTextToPlainText(event.shortDescription ?? event.description ?? "") || undefined,
   image: event.imageUrl ?? undefined,
-  url: Astro.site && event.publicPath ? new URL(event.publicPath, Astro.site).href : undefined,
+  url: Astro.site ? new URL(Astro.url.pathname, Astro.site).href : undefined,
   location: schemaLocation,
   offers: event.ticketUrl ? { "@type": "Offer", url: event.ticketUrl } : undefined,
-}).replace(/</g, "\\u003c") : null;
+} : null;
 const details = event ? eventScheduleLabels(event) : null;
 const eventDescription = event?.description ? sanitizeRichText(event.description) : "";
 ---
 
-{eventJsonLd && <script type="application/ld+json" set:html={eventJsonLd} />}
+{eventJsonLd && <JsonLd value={eventJsonLd} />}
 
 <section class="event-page" aria-labelledby="event-page-title">
   {kind === "index" ? (

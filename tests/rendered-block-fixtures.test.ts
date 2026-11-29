@@ -58,6 +58,28 @@ const firstTag = (html: string, expression: RegExp, label: string): string => {
   return match[0];
 };
 
+type JsonLdDocument = Record<string, unknown>;
+
+const jsonLdDocuments = (html: string): JsonLdDocument[] => [...html.matchAll(
+  /(<script\b[^>]*type="application\/ld\+json"[^>]*>)([\s\S]*?)<\/script>/g,
+)].map(([, openingTag, body]) => {
+  assert.equal(openingTag, '<script type="application/ld+json">', "JSON-LD should use the shared JsonLd script shape.");
+  const value: unknown = JSON.parse(body ?? "");
+  assert.ok(value !== null && typeof value === "object" && !Array.isArray(value), "Each JSON-LD script must contain an object.");
+  return value as JsonLdDocument;
+});
+
+const schemasOfType = (documents: JsonLdDocument[], type: string): JsonLdDocument[] =>
+  documents.filter((document) => document["@type"] === type);
+
+const oneSchemaOfType = (documents: JsonLdDocument[], type: string): JsonLdDocument => {
+  const matches = schemasOfType(documents, type);
+  assert.equal(matches.length, 1, `Expected one ${type} JSON-LD document.`);
+  const [document] = matches;
+  assert.ok(document);
+  return document;
+};
+
 test("Astro renders editorial fixtures accessibly and shares sanitized rich-text styling with Contact Form", async () => {
   const outputDirectory = await mkdtemp(path.join(os.tmpdir(), "starter-astro-rendered-blocks-"));
   const envKeys = ["NODE_ENV", "BACKSTAGE_SOURCE", "SITE_INDEXABLE", "SITE_URL"] as const;
@@ -224,9 +246,10 @@ test("API builds render nested navigation and publish saved redirects", async ()
     style: "link",
     children: [],
   }));
+  const requestedPaths: string[] = [];
   const responses: Record<string, unknown> = {
     "/websites": {
-      data: [{ id: "website-1", app_name: "SDK Navigation Test", header_navigation_id: "navigation-1" }],
+      data: [{ id: "website-1", app_name: "SDK <Cafe>", header_navigation_id: "navigation-1" }],
     },
     "/websites/website-1/routes": ["/"],
     "/pages": {
@@ -254,10 +277,6 @@ test("API builds render nested navigation and publish saved redirects", async ()
       target_url: "/",
       status_code: 301,
     }] },
-    "/structured-data": {
-      "@context": "https://schema.org",
-      "@graph": [{ "@type": "Restaurant", identifier: "sdk-location", name: "SDK <Cafe>" }],
-    },
   };
 
   process.env.NODE_ENV = "production";
@@ -270,6 +289,7 @@ test("API builds render nested navigation and publish saved redirects", async ()
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
     const key = `${url.pathname.replace(/^\/api/, "")}${url.search}`;
+    requestedPaths.push(key);
     assert.ok(Object.hasOwn(responses, key), `Unexpected mock Backstage request: ${key}`);
     return new Response(JSON.stringify(responses[key]), {
       status: 200,
@@ -285,10 +305,14 @@ test("API builds render nested navigation and publish saved redirects", async ()
     assert.match(html, /class="site-nav-children site-nav-children--nested"/);
     assert.match(html, /href="\/#nested">Nested page<\/a>/);
     assert.equal(await readFile(path.join(outputDirectory, "_redirects"), "utf8"), "/old-home / 301\n");
-    const jsonLd = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)?.[1];
-    assert.ok(jsonLd, "the page should publish the Backstage JSON-LD document");
-    assert.equal(jsonLd.includes("<"), false);
-    assert.equal(JSON.parse(jsonLd)["@graph"][0].name, "SDK <Cafe>");
+    assert.equal(requestedPaths.includes("/structured-data"), false, "The API build must not request the removed structured-data endpoint.");
+    const jsonLdBody = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)?.[1];
+    assert.ok(jsonLdBody, "the page should publish the Organization JSON-LD document");
+    assert.equal(jsonLdBody.includes("<"), false, "JSON-LD must escape markup-significant site names in the script body.");
+    const jsonLd = jsonLdDocuments(html);
+    assert.deepEqual(jsonLd.map((document) => document["@type"]), ["Organization"]);
+    const organization = oneSchemaOfType(jsonLd, "Organization");
+    assert.equal(organization.name, "SDK <Cafe>");
   } finally {
     globalThis.fetch = previousFetch;
     for (const key of envKeys) restoreEnv(key, previousEnv.get(key));
@@ -327,6 +351,7 @@ const buildLocationFooterFixture = async (fixture: string | undefined, profile =
 
   return {
     read: async (relativePath: string) => parseDocument(await readFile(path.join(outputDirectory, relativePath), "utf8")),
+    readHtml: (relativePath: string) => readFile(path.join(outputDirectory, relativePath), "utf8"),
     cleanup: () => rm(outputDirectory, { recursive: true, force: true }),
   };
 };
@@ -412,6 +437,130 @@ test("renders the global Location & Hours policy without duplicating authored or
       ["Market Street"],
     );
     await multi.cleanup();
+  } finally {
+    for (const key of envKeys) restoreEnv(key, previousEnv.get(key));
+  }
+});
+
+test("publishes page-specific JSON-LD only for visible supported routes", async () => {
+  const envKeys = ["NODE_ENV", "BACKSTAGE_SOURCE", "BACKSTAGE_FIXTURE", "BACKSTAGE_SITE_PROFILE", "SITE_INDEXABLE", "SITE_URL"] as const;
+  const previousEnv = new Map(envKeys.map((key) => [key, process.env[key]]));
+
+  try {
+    const legacy = await buildLocationFooterFixture(undefined, "restaurant");
+    try {
+      const home = jsonLdDocuments(await legacy.readHtml("index.html"));
+      assert.equal(home.length, 2);
+      assert.equal(oneSchemaOfType(home, "Organization").name, "Fieldwork Coffee");
+      assert.equal(oneSchemaOfType(home, "Restaurant").name, "Main Street");
+
+      const event = jsonLdDocuments(await legacy.readHtml("events/community-supper/index.html"));
+      assert.deepEqual(event.map((document) => document["@type"]), ["Event"]);
+      const eventSchema = oneSchemaOfType(event, "Event");
+      assert.equal(eventSchema.name, "Community supper");
+      assert.deepEqual(eventSchema.location, {
+        "@type": "Place",
+        name: "Main Street",
+        address: {
+          "@type": "PostalAddress",
+          streetAddress: "12 Market Street",
+          addressLocality: "Chicago",
+          addressRegion: "IL",
+          postalCode: "60601",
+        },
+      });
+
+      for (const relativePath of [
+        "events/index.html",
+        "press/index.html",
+        "press/community-supper-in-the-neighborhood/index.html",
+        "404.html",
+      ]) {
+        assert.deepEqual(jsonLdDocuments(await legacy.readHtml(relativePath)), [], `${relativePath} should not emit JSON-LD.`);
+      }
+    } finally {
+      await legacy.cleanup();
+    }
+
+    const shown = await buildLocationFooterFixture("location-footer-show", "restaurant");
+    try {
+      const home = jsonLdDocuments(await shown.readHtml("index.html"));
+      assert.equal(home.length, 2);
+      assert.equal(oneSchemaOfType(home, "Organization").name, "Fieldwork Coffee");
+      assert.equal(oneSchemaOfType(home, "Restaurant").name, "Main Street");
+    } finally {
+      await shown.cleanup();
+    }
+
+    const hidden = await buildLocationFooterFixture("location-footer-hide", "restaurant");
+    try {
+      const home = jsonLdDocuments(await hidden.readHtml("index.html"));
+      assert.deepEqual(home.map((document) => document["@type"]), ["Organization"]);
+      assert.equal(schemasOfType(home, "Restaurant").length, 0);
+    } finally {
+      await hidden.cleanup();
+    }
+
+    const multi = await buildLocationFooterFixture("multi-location-show", "restaurant");
+    try {
+      const home = jsonLdDocuments(await multi.readHtml("index.html"));
+      assert.deepEqual(home.map((document) => document["@type"]), ["Organization"]);
+
+      const location = jsonLdDocuments(await multi.readHtml("locations/market-street/index.html"));
+      assert.deepEqual(location.map((document) => document["@type"]), ["Restaurant"]);
+      const locationSchema = oneSchemaOfType(location, "Restaurant");
+      assert.equal(locationSchema.name, "Market Street");
+      assert.deepEqual(locationSchema.hasMenu, [
+        "https://starter.example/locations/market-street/menu/market-all-day/",
+        "https://starter.example/locations/market-street/menu/market-brunch/",
+      ]);
+      assert.ok(Array.isArray(locationSchema.openingHoursSpecification));
+      assert.ok(locationSchema.openingHoursSpecification.some((hours) =>
+        typeof hours === "object"
+        && hours !== null
+        && (hours as Record<string, unknown>).dayOfWeek === "https://schema.org/Monday"
+        && (hours as Record<string, unknown>).opens === "11:00"
+        && (hours as Record<string, unknown>).closes === "21:00",
+      ));
+
+      const menuHtml = await multi.readHtml("locations/market-street/menu/market-all-day/index.html");
+      const menu = jsonLdDocuments(menuHtml);
+      assert.deepEqual(menu.map((document) => document["@type"]), ["Menu"]);
+      const menuSchema = oneSchemaOfType(menu, "Menu");
+      assert.equal(menuSchema.name, "Market All Day");
+      const sections = menuSchema.hasMenuSection;
+      assert.ok(Array.isArray(sections));
+      const items = sections.flatMap((section) => {
+        if (typeof section !== "object" || section === null) return [];
+        const menuItems = (section as Record<string, unknown>).hasMenuItem;
+        return Array.isArray(menuItems) ? menuItems : [];
+      });
+      assert.equal(items.length, 1);
+      const [item] = items;
+      assert.ok(item && typeof item === "object" && !Array.isArray(item));
+      assert.equal((item as Record<string, unknown>).name, "Charred squash toast");
+      const offers = (item as Record<string, unknown>).offers;
+      assert.ok(Array.isArray(offers));
+      assert.equal((offers[0] as Record<string, unknown>).price, "12.00");
+      assert.doesNotMatch(JSON.stringify(menuSchema), /Review|River white bean stew|Market biscuit plate/);
+
+      const multiEvents = jsonLdDocuments(await multi.readHtml("events/index.html"));
+      assert.deepEqual(multiEvents, [], "The multi-location event list should not emit JSON-LD.");
+      const multiEvent = jsonLdDocuments(await multi.readHtml("events/community-supper/index.html"));
+      assert.deepEqual(multiEvent.map((document) => document["@type"]), ["Event"]);
+      const multiEventSchema = oneSchemaOfType(multiEvent, "Event");
+      assert.equal(Object.hasOwn(multiEventSchema, "location"), false, "Ambiguous multi-location events must not claim a venue.");
+    } finally {
+      await multi.cleanup();
+    }
+
+    const generic = await buildLocationFooterFixture("multi-location-show");
+    try {
+      const location = jsonLdDocuments(await generic.readHtml("locations/market-street/index.html"));
+      assert.deepEqual(location.map((document) => document["@type"]), ["LocalBusiness"]);
+    } finally {
+      await generic.cleanup();
+    }
   } finally {
     for (const key of envKeys) restoreEnv(key, previousEnv.get(key));
   }

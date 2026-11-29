@@ -232,7 +232,11 @@ Use the same GA4 property to preserve existing reports and key events. For Backs
 
 Verify one `page_view` and one event per intentional click with [Tag Assistant or DebugView](https://developers.google.com/analytics/devguides/collection/ga4/troubleshoot). Don't load a second Google tag for the same stream. Keep analytics off until any consent requirements for the site are addressed; this tag does not implement a consent banner.
 
-The shared layout includes page and site metadata, favicon and logo support, Open Graph and Twitter metadata, and generic Organization JSON-LD. Add a more specific schema type only when the site's actual business data supports it.
+### Structured data
+
+The Starter generates JSON-LD from the same content it renders. The home page describes the organization and, for a single-location restaurant with a visible location section, that location. Location detail pages describe one business (`Restaurant` with the restaurant profile or `LocalBusiness` otherwise). Generated menu pages describe only the selected menu and its visible numeric USD prices. Event details describe the event without inventing a venue on a multi-location site. Other pages do not repeat the restaurant menu or review data, and reviews and ratings are not included in JSON-LD.
+
+Use `SITE_URL` for absolute page identifiers and URLs. The Starter does not fetch Backstage's account-wide structured-data document; existing Backstage and SDK consumers can still use that endpoint.
 
 ## Cloudflare Workers Static Assets
 

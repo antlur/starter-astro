@@ -211,6 +211,17 @@ export const alignCategoryPrices = (
   };
 };
 
+export const menuItemPricing = (category: SiteMenuCategory, item: SiteMenuItem) => {
+  const prices = item.hiddenPrice ? [] : item.prices;
+  if (category.pricingColumns?.length) {
+    return { single: undefined, ...alignCategoryPrices(category.pricingColumns, prices) };
+  }
+
+  return item.priceType === "multiple" || prices.length > 1
+    ? { single: undefined, columns: [], additional: prices }
+    : { single: prices[0], columns: [], additional: [] };
+};
+
 const splitPrice = (value: string | null): SiteMenuPrice[] => {
   if (!value || !value.includes("|")) return [];
   return value.split("|").flatMap((part) => {

@@ -1,4 +1,5 @@
 import { mediaAltText, mediaDimensions, safeImageUrl, safeSiteLinkUrl } from "../safe-url";
+import { richTextToPlainText } from "../sanitize-rich-text";
 
 export interface SiteLocationHours {
   day: string;
@@ -17,6 +18,8 @@ export interface SiteSpecialHours {
   date: string;
   label: string;
   value: string;
+  opens: string;
+  closes: string;
 }
 
 export interface SiteLocationHourGroup {
@@ -146,8 +149,13 @@ const locationHourRows = (value: unknown): Record<string, unknown>[] => {
 };
 
 const dayOrder = new Map([
-  ["monday", 0], ["tuesday", 1], ["wednesday", 2], ["thursday", 3],
-  ["friday", 4], ["saturday", 5], ["sunday", 6],
+  ["monday", 0], ["mon", 0],
+  ["tuesday", 1], ["tue", 1], ["tues", 1],
+  ["wednesday", 2], ["wed", 2],
+  ["thursday", 3], ["thu", 3], ["thur", 3], ["thurs", 3],
+  ["friday", 4], ["fri", 4],
+  ["saturday", 5], ["sat", 5],
+  ["sunday", 6], ["sun", 6],
 ]);
 
 const formatTime = (value: string): string => {
@@ -162,8 +170,8 @@ const formatTime = (value: string): string => {
 
 const scheduleValue = (day: Record<string, unknown>): string | null => {
   if (day.hidden === true) return null;
-  if (day.closed24Hours === true || day.closed === true) return "Closed";
-  if (day.open24Hours === true) return "Open 24 hours";
+  if (day.closed24Hours === true || day.closed_24_hours === true || day.closed === true) return "Closed";
+  if (day.open24Hours === true || day.open_24_hours === true) return "Open 24 hours";
 
   const open = optionalString(day.openTime ?? day.open_time);
   const close = optionalString(day.closeTime ?? day.close_time);
@@ -251,15 +259,7 @@ const locationPostalAddress = (value: Record<string, unknown>): SiteLocationPost
   return Object.values(postalAddress).some(Boolean) ? postalAddress : null;
 };
 
-const schemaDays = new Map([
-  ["monday", "Monday"], ["mon", "Monday"],
-  ["tuesday", "Tuesday"], ["tue", "Tuesday"], ["tues", "Tuesday"],
-  ["wednesday", "Wednesday"], ["wed", "Wednesday"],
-  ["thursday", "Thursday"], ["thu", "Thursday"], ["thur", "Thursday"], ["thurs", "Thursday"],
-  ["friday", "Friday"], ["fri", "Friday"],
-  ["saturday", "Saturday"], ["sat", "Saturday"],
-  ["sunday", "Sunday"], ["sun", "Sunday"],
-]);
+const schemaDays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 const schemaTime = (value: unknown): string | null => {
   const time = optionalString(value);
@@ -278,21 +278,50 @@ const normalizeSpecialHours = (value: unknown): SiteSpecialHours[] => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || new Date(date).toJSON()?.slice(0, 10) !== date) return [];
 
     let hours: string;
+    let opens: string;
+    let closes: string;
     if (row.closed24Hours === true) {
       hours = "Closed";
+      opens = closes = "00:00";
     } else if (row.open24Hours === true) {
       hours = "Open 24 hours";
+      opens = "00:00";
+      closes = "23:59";
     } else {
       const open = schemaTime(row.openTime);
       const close = schemaTime(row.closeTime);
       if (!open || !close) return [];
+      opens = open;
+      closes = close;
       hours = `${formatTime(open)} - ${formatTime(close)}`;
     }
 
     const label = typeof row.title === "string" ? row.title.trim() : "";
     const notes = typeof row.notes === "string" ? row.notes.trim() : "";
-    return [{ date, label: label || "Special hours", value: notes ? `${hours} (${notes})` : hours }];
+    return [{ date, label: label || "Special hours", value: notes ? `${hours} (${notes})` : hours, opens, closes }];
   });
+};
+
+export const upcomingLocationSpecialHours = (
+  { specialHours, timezone }: Pick<SiteLocation, "specialHours" | "timezone">,
+  now = new Date(),
+): SiteSpecialHours[] => {
+  let today = now.toISOString().slice(0, 10);
+  if (timezone) {
+    try {
+      const parts = new Intl.DateTimeFormat("en", {
+        timeZone: timezone,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).formatToParts(now);
+      today = ["year", "month", "day"].map((part) => parts.find(({ type }) => type === part)?.value).join("-");
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error;
+    }
+  }
+  return (specialHours ?? []).filter(({ date }) => date >= today)
+    .toSorted((left, right) => left.date.localeCompare(right.date));
 };
 
 export const normalizeLocationOpeningHours = (value: unknown): SiteLocationOpeningHoursSpecification[] =>
@@ -300,8 +329,8 @@ export const normalizeLocationOpeningHours = (value: unknown): SiteLocationOpeni
     if (row.hidden === true) return [];
 
     const day = optionalString(row.day ?? row.name);
-    const schemaDay = day ? schemaDays.get(day.toLowerCase()) : undefined;
-    if (!schemaDay) return [];
+    const order = day ? dayOrder.get(day.toLowerCase()) : undefined;
+    if (order === undefined) return [];
 
     const closedAllDay = row.closed24Hours === true || row.closed_24_hours === true || row.closed === true;
     let opens: string | null;
@@ -320,36 +349,58 @@ export const normalizeLocationOpeningHours = (value: unknown): SiteLocationOpeni
     if (!opens || !closes || (!closedAllDay && opens === closes)) return [];
 
     return [{
-      dayOfWeek: `https://schema.org/${schemaDay}`,
+      dayOfWeek: `https://schema.org/${schemaDays[order]}`,
       opens,
       closes,
     }];
   });
 
-export const locationStructuredData = (location: SiteLocation, url?: string) => ({
-  "@context": "https://schema.org",
-  "@type": "LocalBusiness",
-  name: location.name,
-  address: location.postalAddress ? {
-    "@type": "PostalAddress",
-    ...location.postalAddress,
-  } : undefined,
-  telephone: location.phone ?? undefined,
-  email: location.email ?? undefined,
-  url,
-  image: location.imageUrl ?? undefined,
-  geo: location.latitude !== null && location.longitude !== null ? {
-    "@type": "GeoCoordinates",
-    latitude: location.latitude,
-    longitude: location.longitude,
-  } : undefined,
-  openingHoursSpecification: location.openingHoursSpecification?.length
-    ? location.openingHoursSpecification.map((hours) => ({
-        "@type": "OpeningHoursSpecification",
-        ...hours,
-      }))
-    : undefined,
-});
+export const locationStructuredData = (
+  location: SiteLocation,
+  url?: string,
+  { restaurant = false, detail = true, hours = "full", menuUrls = [] }: {
+    restaurant?: boolean;
+    detail?: boolean;
+    hours?: "full" | "regular" | "none";
+    menuUrls?: string[];
+  } = {},
+) => {
+  const schedule = [
+    ...(hours !== "none" ? location.openingHoursSpecification ?? [] : []),
+    ...(hours === "full" ? upcomingLocationSpecialHours(location).map(({ date, opens, closes }) => ({
+      validFrom: date,
+      validThrough: date,
+      opens,
+      closes,
+    })) : []),
+  ];
+
+  return {
+    "@context": "https://schema.org",
+    "@type": restaurant ? "Restaurant" : "LocalBusiness",
+    "@id": url ? `${url}#location` : undefined,
+    name: location.name,
+    description: detail && location.description ? richTextToPlainText(location.description) || undefined : undefined,
+    address: location.postalAddress ? {
+      "@type": "PostalAddress",
+      ...location.postalAddress,
+    } : undefined,
+    telephone: location.phone ?? undefined,
+    email: detail ? location.email ?? undefined : undefined,
+    url,
+    image: detail ? location.imageUrl ?? undefined : undefined,
+    geo: detail && location.latitude !== null && location.longitude !== null ? {
+      "@type": "GeoCoordinates",
+      latitude: location.latitude,
+      longitude: location.longitude,
+    } : undefined,
+    openingHoursSpecification: schedule.length ? schedule.map((hours) => ({
+      "@type": "OpeningHoursSpecification",
+      ...hours,
+    })) : undefined,
+    hasMenu: restaurant && menuUrls.length ? menuUrls : undefined,
+  };
+};
 
 const locationMenuIds = (value: unknown): string[] | null => {
   if (value === undefined) return null;
