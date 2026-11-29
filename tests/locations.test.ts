@@ -148,9 +148,9 @@ test("normalizes dated exceptions with titles and notes without filtering by the
   });
 
   assert.deepEqual(location.specialHours, [
-    { date: "2000-12-25", label: "Christmas", value: "Closed (Private event)" },
-    { date: "2096-02-29", label: "Special hours", value: "9 AM - 4:30 PM (Bar closes early)" },
-    { date: "2096-03-01", label: "Overnight event", value: "Open 24 hours (Lobby only)" },
+    { date: "2000-12-25", label: "Christmas", value: "Closed (Private event)", opens: "00:00", closes: "00:00" },
+    { date: "2096-02-29", label: "Special hours", value: "9 AM - 4:30 PM (Bar closes early)", opens: "09:00", closes: "16:30" },
+    { date: "2096-03-01", label: "Overnight event", value: "Open 24 hours (Lobby only)", opens: "00:00", closes: "23:59" },
   ]);
   assert.deepEqual(location.hours, []);
   assert.deepEqual(location.openingHoursSpecification, []);
@@ -201,7 +201,7 @@ test("normalizes legacy opening hours and omits invalid or incomplete schedule r
   assert.equal(location.postalAddress, null);
 });
 
-test("builds LocalBusiness JSON-LD with structured address and regular hours only", () => {
+test("builds one location's JSON-LD with visible hours and menu links", () => {
   const location = normalizeLocation({
     name: "Franklin Ave",
     address: "9700 Franklin Ave",
@@ -210,10 +210,15 @@ test("builds LocalBusiness JSON-LD with structured address and regular hours onl
     state: "IL",
     zip: "60131",
     hours: [{ day: "Monday", openTime: "10:00", closeTime: "22:00" }],
+    special_hours: [
+      { date: "2000-12-25", closed24Hours: true },
+      { date: "2096-12-25", closed24Hours: true },
+    ],
   });
-  const schema = locationStructuredData(location, "https://example.test/locations/franklin/");
+  const menuUrls = ["https://example.test/locations/franklin/menu/"];
+  const schema = locationStructuredData(location, "https://example.test/locations/franklin/", { restaurant: true, menuUrls });
 
-  assert.equal(schema["@type"], "LocalBusiness");
+  assert.equal(schema["@type"], "Restaurant");
   assert.equal(schema.url, "https://example.test/locations/franklin/");
   assert.deepEqual(schema.address, {
     "@type": "PostalAddress",
@@ -227,9 +232,18 @@ test("builds LocalBusiness JSON-LD with structured address and regular hours onl
     dayOfWeek: "https://schema.org/Monday",
     opens: "10:00",
     closes: "22:00",
+  }, {
+    "@type": "OpeningHoursSpecification",
+    validFrom: "2096-12-25",
+    validThrough: "2096-12-25",
+    opens: "00:00",
+    closes: "00:00",
   }]);
+  assert.deepEqual(schema.hasMenu, menuUrls);
+  assert.equal(locationStructuredData(location, undefined, { hours: "none" }).openingHoursSpecification, undefined);
 
   const minimalSchema = locationStructuredData(normalizeLocation({ name: "Remote shop" }));
+  assert.equal(minimalSchema["@type"], "LocalBusiness");
   const serializedMinimalSchema = JSON.stringify(minimalSchema);
   assert.doesNotMatch(serializedMinimalSchema, /"address"/);
   assert.doesNotMatch(serializedMinimalSchema, /"openingHoursSpecification"/);

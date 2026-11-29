@@ -1,4 +1,5 @@
 import { normalizeWebsite, type BackstageFormDefinition, type HeadlessPage, type SiteContent, type SiteNavigationItem } from "../lib/backstage/content";
+import { normalizeEvent } from "../lib/backstage/events";
 import { normalizeLocation } from "../lib/backstage/locations";
 import { normalizeMenu } from "../lib/backstage/menus";
 import { createStarterSitePages } from "../lib/backstage/site-initializer";
@@ -100,11 +101,19 @@ const publicLocations = [
 ];
 
 const rawLocations = [hiddenLocation, ...publicLocations];
+const communitySupper = {
+  id: "fixture-multi-location-event",
+  slug: "community-supper",
+  title: "Community Supper",
+  start_time: "2099-07-10T22:00:00Z",
+};
 const resolveRoute = (path: string, type: string, data: unknown, id: string | null, location?: unknown) =>
   [path, { type, data, meta: { id, type, path, ...(location === undefined ? {} : { location }) } }] as const;
 
 export const multiLocationRouteResolutions: Record<string, unknown> = Object.fromEntries([
   resolveRoute("/locations/", "locations", rawLocations, null),
+  resolveRoute("/events/", "events", [communitySupper], null),
+  resolveRoute("/events/community-supper/", "event", communitySupper, communitySupper.id),
   ...publicLocations.flatMap((location) => {
     const path = `/locations/${location.slug}/`;
     return [
@@ -222,8 +231,7 @@ export const multiLocationSiteContent: SiteContent = {
   alerts: [],
   menus: [allDay, marketBrunch, riverSupper].map((menu) => normalizeMenu(menu)),
   locations: rawLocations.map(normalizeLocation),
-  structuredData: null,
-  events: [],
+  events: [normalizeEvent(communitySupper)],
   pressReleases: [],
 };
 

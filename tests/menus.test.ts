@@ -414,11 +414,10 @@ test("renders one shared category header above aligned price rows", async () => 
   const headerIndex = menuPage.indexOf("menu-category__pricing-header");
   const itemRowsIndex = menuPage.indexOf("category.items.map((item) =>");
 
-  assert.match(menuPage, /alignCategoryPrices\(category\.pricingColumns \?\? \[\], item\.hiddenPrice \? \[\] : item\.prices\)/);
+  assert.match(menuPage, /const \{ single, columns, additional: itemLevelPrices \} = menuItemPricing\(category, item\)/);
   assert.ok(headerIndex >= 0 && headerIndex < itemRowsIndex, "The single category header must appear before its item rows.");
   assert.match(menuPage, /category\.pricingColumns\?\.map\(\(column\) => <div role="columnheader">\{column\}<\/div>\)/);
-  assert.match(menuPage, /alignedPrices\.columns\.map\(\(price\) => \(\s*<div class="menu-item__category-price" role="cell"/);
-  assert.match(menuPage, /const itemLevelPrices = usesCategoryPricing\s+\? alignedPrices\.additional/);
+  assert.match(menuPage, /columns\.map\(\(price\) => \(\s*<div class="menu-item__category-price" role="cell"/);
   assert.match(menuPage, /itemLevelPrices\.map\(\(price\) => \(/);
   assert.match(menuPage, /role=\{usesCategoryPricing \? "rowheader" : undefined\}/);
   assert.match(menuPage, /aria-label=\{price\.value \? undefined : "No price listed"\}/);
@@ -430,7 +429,7 @@ test("renders category and item serving counts and normalized price labels", asy
 
   assert.match(menuPage, /category\.serves && <p class="menu-category__serves">Serves \{category\.serves\}<\/p>/);
   assert.match(menuPage, /item\.serves && <p class="menu-item__serves">Serves \{item\.serves\}<\/p>/);
-  assert.match(menuPage, /item\.prices\[0\]\?\.label && <span class="menu-item__price-label">\{item\.prices\[0\]\.label\}<\/span>/);
+  assert.match(menuPage, /single\?\.label && <span class="menu-item__price-label">\{single\.label\}<\/span>/);
   assert.match(menuPage, /price\.label && <dt>\{price\.label\}<\/dt>/);
 });
 

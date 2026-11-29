@@ -4,9 +4,10 @@ import { sanitizeRichText } from "../lib/sanitize-rich-text";
 import { phoneLabel } from "../lib/phone-label";
 import { analyticsLink } from "../lib/analytics";
 import { responsivePhoto } from "../lib/responsive-photo";
-import { getSiteContent, serializeJsonLd, structuredDataNodeForLocation } from "../lib/backstage/content";
-import type { SiteLocation } from "../lib/backstage/locations";
+import { locationSchemaUrl, locationStructuredData, type SiteLocation } from "../lib/backstage/locations";
 import { menusForLocation, type SiteLocationRoute, type SiteMenuRoute } from "../site/menu-routes";
+import { isRestaurantProfile } from "../site/profile";
+import JsonLd from "./JsonLd.astro";
 import LocationActions from "./LocationActions.astro";
 import LocationSchedule from "./LocationSchedule.astro";
 
@@ -20,15 +21,16 @@ interface Props {
 const { location, routePath, menuRoutes, locationRoutes } = Astro.props;
 const visibleMenuRoutes = menusForLocation({ path: routePath, location }, menuRoutes, locationRoutes);
 const description = location.description ? sanitizeRichText(location.description) : "";
-const { structuredData } = await getSiteContent();
-const locationNode = structuredDataNodeForLocation(structuredData, location.id);
-const locationSchema = locationNode ? serializeJsonLd(locationNode) : "";
+const locationSchema = locationStructuredData(location, locationSchemaUrl(Astro.site, routePath), {
+  restaurant: isRestaurantProfile(),
+  menuUrls: Astro.site ? visibleMenuRoutes.map(({ path }) => new URL(path, Astro.site).href) : [],
+});
 const photoAttrs = location.imageUrl && location.imageWidth && location.imageHeight
   ? await responsivePhoto(location.imageUrl, { width: location.imageWidth, height: location.imageHeight },
     "(min-width: 1200px) 1152px, 100vw") : undefined;
 ---
 
-{locationSchema && <script type="application/ld+json" set:html={locationSchema} />}
+<JsonLd value={locationSchema} />
 
 <section class="location-page" aria-labelledby="location-title">
   <header class="location-page__intro">

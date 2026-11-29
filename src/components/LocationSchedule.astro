@@ -1,5 +1,5 @@
 ---
-import type { SiteLocation } from "../lib/backstage/locations";
+import { upcomingLocationSpecialHours, type SiteLocation } from "../lib/backstage/locations";
 
 interface Props {
   location: SiteLocation;
@@ -8,23 +8,7 @@ interface Props {
 
 const { location, groupHeading: Heading = "h3" } = Astro.props;
 const groups = location.hourGroups?.length ? location.hourGroups : [{ label: null, hours: location.hours }];
-const now = new Date();
-let today = now.toISOString().slice(0, 10);
-if (location.timezone) {
-  try {
-    const parts = new Intl.DateTimeFormat("en", {
-      timeZone: location.timezone,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).formatToParts(now);
-    today = ["year", "month", "day"].map((part) => parts.find(({ type }) => type === part)?.value).join("-");
-  } catch (error) {
-    if (!(error instanceof RangeError)) throw error;
-  }
-}
-const exceptions = (location.specialHours ?? []).filter(({ date }) => date >= today)
-  .toSorted((left, right) => left.date.localeCompare(right.date));
+const exceptions = upcomingLocationSpecialHours(location);
 const dateLabel = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" });
 ---
 

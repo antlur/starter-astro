@@ -1,0 +1,11 @@
+---
+import { serializeJsonLd } from "../lib/structured-data";
+
+interface Props {
+  value: object;
+}
+
+const { value } = Astro.props;
+---
+
+<script type="application/ld+json" set:html={serializeJsonLd(value)} />
