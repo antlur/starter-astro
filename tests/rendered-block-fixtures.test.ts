@@ -454,21 +454,13 @@ test("publishes page-specific JSON-LD only for visible supported routes", async 
       assert.equal(oneSchemaOfType(home, "Organization").name, "Fieldwork Coffee");
       assert.equal(oneSchemaOfType(home, "Restaurant").name, "Main Street");
 
-      const event = jsonLdDocuments(await legacy.readHtml("events/community-supper/index.html"));
+      const eventHtml = await legacy.readHtml("events/community-supper/index.html");
+      const event = jsonLdDocuments(eventHtml);
       assert.deepEqual(event.map((document) => document["@type"]), ["Event"]);
       const eventSchema = oneSchemaOfType(event, "Event");
       assert.equal(eventSchema.name, "Community supper");
-      assert.deepEqual(eventSchema.location, {
-        "@type": "Place",
-        name: "Main Street",
-        address: {
-          "@type": "PostalAddress",
-          streetAddress: "12 Market Street",
-          addressLocality: "Chicago",
-          addressRegion: "IL",
-          postalCode: "60601",
-        },
-      });
+      assert.equal(Object.hasOwn(eventSchema, "location"), false, "A single location is not a confirmed venue.");
+      assert.doesNotMatch(eventHtml, /<address class="event-detail__location"/);
 
       for (const relativePath of [
         "events/index.html",
@@ -553,10 +545,43 @@ test("publishes page-specific JSON-LD only for visible supported routes", async 
 
       const multiEvents = jsonLdDocuments(await multi.readHtml("events/index.html"));
       assert.deepEqual(multiEvents, [], "The multi-location event list should not emit JSON-LD.");
-      const multiEvent = jsonLdDocuments(await multi.readHtml("events/community-supper/index.html"));
+      const multiEventHtml = await multi.readHtml("events/community-supper/index.html");
+      const multiEvent = jsonLdDocuments(multiEventHtml);
       assert.deepEqual(multiEvent.map((document) => document["@type"]), ["Event"]);
       const multiEventSchema = oneSchemaOfType(multiEvent, "Event");
-      assert.equal(Object.hasOwn(multiEventSchema, "location"), false, "Ambiguous multi-location events must not claim a venue.");
+      assert.deepEqual(multiEventSchema.location, {
+        "@type": "Place",
+        name: "Riverfront",
+        address: {
+          "@type": "PostalAddress",
+          streetAddress: "12 Tasting Lane",
+          addressLocality: "Example City",
+          addressRegion: "IL",
+          postalCode: "60601",
+        },
+      });
+      assert.match(multiEventHtml, /<address class="event-detail__location"[^>]*>\s*<strong[^>]*>Riverfront<\/strong>\s*<span[^>]*>12 Tasting Lane<\/span>/);
+
+      const privateEventHtml = await multi.readHtml("events/kitchen-workshop/index.html");
+      const privateEventSchema = oneSchemaOfType(jsonLdDocuments(privateEventHtml), "Event");
+      assert.equal(Object.hasOwn(privateEventSchema, "location"), false, "A private location must not appear as a venue.");
+      assert.doesNotMatch(privateEventHtml, /Private Test Kitchen|<address class="event-detail__location"/);
+
+      const customEventHtml = await multi.readHtml("events/market-festival/index.html");
+      const customEventSchema = oneSchemaOfType(jsonLdDocuments(customEventHtml), "Event");
+      assert.deepEqual(customEventSchema.location, {
+        "@type": "Place",
+        name: "Union Hall",
+        address: {
+          "@type": "PostalAddress",
+          streetAddress: "19 Central Street",
+          addressLocality: "Example City",
+          addressRegion: "IL",
+          postalCode: "60607",
+          addressCountry: "US",
+        },
+      });
+      assert.match(customEventHtml, /<address class="event-detail__location"[^>]*>\s*<strong[^>]*>Union Hall<\/strong>\s*<span[^>]*>19 Central Street<\/span>/);
     } finally {
       await multi.cleanup();
     }

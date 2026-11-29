@@ -1,5 +1,5 @@
 import type { HeadlessPage, SiteContent, SiteNavigationItem } from "../lib/backstage/content";
-import { normalizeEvent, resolveEventTimezone, type SiteEvent } from "../lib/backstage/events";
+import { normalizeEvent, normalizeEventVenue, resolveEventTimezone, type SiteEvent } from "../lib/backstage/events";
 import { isPublicLocation, normalizeLocation, type LocationService, type SiteLocation } from "../lib/backstage/locations";
 import { normalizeMenu } from "../lib/backstage/menus";
 import { normalizePressRelease, type SitePressRelease } from "../lib/backstage/press";
@@ -91,6 +91,7 @@ export const addResolvedModuleContent = (
   const events = [...content.events];
   const pressReleases = [...content.pressReleases];
   const detailPaths = new Map<string, string>();
+  const venuesByEventId = new Map<string, NonNullable<SiteEvent["venue"]>>();
 
   for (const entry of resolutions) {
     if (!isRecord(entry.value) || !isRecord(entry.value.meta)) continue;
@@ -171,6 +172,8 @@ export const addResolvedModuleContent = (
       const event = normalizeEvent(data);
       if (event.id !== recordId) throw new Error(`Backstage resolved ${path} to a different event ID.`);
       replaceResolvedEvent(event, path);
+      const venue = entry.value.type === "event" ? normalizeEventVenue(entry.value.meta.venue) : undefined;
+      if (venue) venuesByEventId.set(event.id, venue);
     } else if (type === "press") {
       const release = normalizePressRelease(data);
       if (release.id !== recordId) throw new Error(`Backstage resolved ${path} to a different press ID.`);
@@ -179,10 +182,14 @@ export const addResolvedModuleContent = (
   }
 
   const locationTimezones = locations.map((location) => location.timezone);
-  const enrichedEvents = events.map((event) => ({
-    ...event,
-    timezone: resolveEventTimezone(event.timezone, locationTimezones),
-  }));
+  const enrichedEvents = events.map((event) => {
+    const venue = venuesByEventId.get(event.id);
+    return {
+      ...event,
+      ...(venue ? { venue } : {}),
+      timezone: resolveEventTimezone(event.timezone, locationTimezones),
+    };
+  });
 
   return { ...content, menus, locations, events: enrichedEvents, pressReleases };
 };

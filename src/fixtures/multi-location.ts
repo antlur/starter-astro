@@ -107,19 +107,48 @@ const communitySupper = {
   title: "Community Supper",
   start_time: "2099-07-10T22:00:00Z",
 };
-const resolveRoute = (path: string, type: string, data: unknown, id: string | null, location?: unknown) =>
-  [path, { type, data, meta: { id, type, path, ...(location === undefined ? {} : { location }) } }] as const;
+const kitchenWorkshop = {
+  id: "fixture-kitchen-workshop",
+  slug: "kitchen-workshop",
+  title: "Kitchen Workshop",
+  start_time: "2099-07-12T22:00:00Z",
+};
+const marketFestival = {
+  id: "fixture-market-festival",
+  slug: "market-festival",
+  title: "Market Festival",
+  start_time: "2099-07-15T22:00:00Z",
+};
+const events = [communitySupper, kitchenWorkshop, marketFestival];
+const resolveRoute = (path: string, type: string, data: unknown, id: string | null, extraMeta = {}) =>
+  [path, { type, data, meta: { id, type, path, ...extraMeta } }] as const;
 
 export const multiLocationRouteResolutions: Record<string, unknown> = Object.fromEntries([
   resolveRoute("/locations/", "locations", rawLocations, null),
-  resolveRoute("/events/", "events", [communitySupper], null),
-  resolveRoute("/events/community-supper/", "event", communitySupper, communitySupper.id),
+  resolveRoute("/events/", "events", events, null),
+  resolveRoute("/events/community-supper/", "event", communitySupper, communitySupper.id, {
+    venue: { type: "location", location_id: publicLocations[1].id },
+  }),
+  resolveRoute("/events/kitchen-workshop/", "event", kitchenWorkshop, kitchenWorkshop.id, {
+    venue: { type: "location", location_id: hiddenLocation.id },
+  }),
+  resolveRoute("/events/market-festival/", "event", marketFestival, marketFestival.id, {
+    venue: {
+      type: "custom",
+      name: "Union Hall",
+      address: "19 Central Street",
+      city: "Example City",
+      state: "IL",
+      zip: "60607",
+      country: "us",
+    },
+  }),
   ...publicLocations.flatMap((location) => {
     const path = `/locations/${location.slug}/`;
     return [
       resolveRoute(path, "location", location, location.id),
       ...location.menus.map((menu) =>
-        resolveRoute(`${path}menu/${menu.slug}/`, "menu", menu, menu.id, location),
+        resolveRoute(`${path}menu/${menu.slug}/`, "menu", menu, menu.id, { location }),
       ),
     ];
   }),
@@ -231,7 +260,7 @@ export const multiLocationSiteContent: SiteContent = {
   alerts: [],
   menus: [allDay, marketBrunch, riverSupper].map((menu) => normalizeMenu(menu)),
   locations: rawLocations.map(normalizeLocation),
-  events: [normalizeEvent(communitySupper)],
+  events: events.map(normalizeEvent),
   pressReleases: [],
 };
 

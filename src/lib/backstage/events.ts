@@ -1,10 +1,15 @@
 import { mediaAltText, mediaDimensions, safeImageUrl, safeSiteLinkUrl } from "../safe-url";
-import type { SiteLocation } from "./locations";
+import type { SiteLocation, SiteLocationPostalAddress } from "./locations";
+
+type EventVenue =
+  | { type: "location"; locationId: string }
+  | { type: "custom"; name: string; addressLines: string[]; postalAddress: SiteLocationPostalAddress & { addressCountry?: string } };
 
 export interface SiteEvent {
   id: string;
   slug: string;
   publicPath: string | null;
+  venue?: EventVenue;
   title: string;
   featured: boolean;
   startTime: string;
@@ -34,6 +39,32 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const optionalText = (value: unknown): string | null =>
   typeof value === "string" && value.trim() ? value.trim() : null;
+
+export const normalizeEventVenue = (value: unknown): EventVenue | undefined => {
+  if (!isRecord(value)) return;
+  if (value.type === "location") {
+    const locationId = optionalText(value.location_id);
+    return locationId ? { type: "location", locationId } : undefined;
+  }
+  if (value.type !== "custom") return;
+
+  const name = optionalText(value.name);
+  const streetAddress = optionalText(value.address);
+  const addressLocality = optionalText(value.city);
+  if (!name || !streetAddress || !addressLocality) return;
+
+  const addressRegion = optionalText(value.state) ?? undefined;
+  const postalCode = optionalText(value.zip) ?? undefined;
+  const country = optionalText(value.country);
+  const addressCountry = country && /^[a-z]{2}$/i.test(country) ? country.toUpperCase() : undefined;
+  const regionLine = [addressRegion, postalCode].filter(Boolean).join(" ");
+  return {
+    type: "custom",
+    name,
+    addressLines: [streetAddress, regionLine ? `${addressLocality}, ${regionLine}` : addressLocality, ...(addressCountry ? [addressCountry] : [])],
+    postalAddress: { streetAddress, addressLocality, addressRegion, postalCode, addressCountry },
+  };
+};
 
 export const normalizeEvent = (value: unknown, index = 0): SiteEvent => {
   if (
