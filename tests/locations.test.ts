@@ -201,6 +201,20 @@ test("normalizes legacy opening hours and omits invalid or incomplete schedule r
   assert.equal(location.postalAddress, null);
 });
 
+test("uses only an identifiable primary business schedule for opening-hours markup", () => {
+  const days = [{ day: "Sunday", openTime: "11:00", closeTime: "21:00" }];
+  const brunch = { label: "Brunch Hours", days: [{ day: "Sunday", openTime: "09:00", closeTime: "13:00" }] };
+  const primary = { label: " Regular Hours ", days };
+  const expected = [{ dayOfWeek: "https://schema.org/Sunday", opens: "11:00", closes: "21:00" }];
+  const location = normalizeLocation({ hours: [brunch, primary] });
+  assert.deepEqual(location.openingHoursSpecification, expected);
+  assert.equal(location.hourGroups?.length, 2);
+  assert.deepEqual(normalizeLocation({ hours: [{ label: null, days }, brunch] }).openingHoursSpecification, expected);
+  for (const hours of [[brunch], [primary, { ...brunch, label: "Opening Hours" }], [{ days }, { days }]]) {
+    assert.deepEqual(normalizeLocation({ hours }).openingHoursSpecification, []);
+  }
+});
+
 test("builds one location's JSON-LD with visible hours and menu links", () => {
   const location = normalizeLocation({
     name: "Franklin Ave",
