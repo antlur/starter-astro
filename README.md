@@ -109,6 +109,15 @@ npm run --silent legacy:preflight -- --plan /path/to/editable-pages.json > /path
 
 The plan covers the Hero, Text Editor, Gallery, Image Grid, and Contact Form families. It preserves page and block IDs, paths, block and image order, and stored media/form references without resolving them to public URLs. Exit `2` writes only a content-redacted report to stderr and produces no plan. A plan uses portable registry identities, not installed Backstage block IDs, and is not a page update request. Verify ownership and resolve the exact installed definitions before any separate apply step. Do not upload the plan as site input or use it to switch a live account.
 
+Rehearse legacy forms separately. Capture the public form's visible control metadata without entering or submitting data, then explicitly pair each control with its saved Backstage field ID. The `--form-plan` input contains `formId`, one saved `definition` (for example, the authenticated form-definition response), and an ordered `legacyFields` list. Each legacy item has `fieldId`, `name` (the browser's submission key), `type` (the browser control type), and boolean `required`. Do not include input values, recipients, or credentials. Set `constraints` to the names of any other meaningful attributes, such as `multiple` or `pattern`; those fail planning rather than disappear silently.
+
+```bash
+umask 077
+npm run --silent legacy:preflight -- --form-plan /path/to/form-rehearsal.json > /path/to/private-form-plan.json
+```
+
+The form plan lists proposed fields in the legacy order, changed attributes by field ID, and the native HTML encoding (multipart for uploads). It blocks ambiguous or incomplete pairings, unsupported controls and choice sets, and mismatched file fields. A blocked run prints only redacted diagnostics to stderr and exits `2`. The plan includes no action, recipients, or reCAPTCHA settings. It is not an update request: verify account ownership, test a staged copy with isolated transport, and obtain approval before updating any live form.
+
 The preview adapter reads rendered legacy blocks (`block` and `data`), not editable CMS data. It keeps selected menu and form IDs and preserves the order of hero and gallery images. Legacy `gallery` opens the shared Starter photo viewer in both Preview and the conversion plan; legacy `imageGrid` stays an uncropped static grid for promotional graphics. Unresolved images and unsupported gallery column counts report the page and block instead of dropping content or choosing a different layout. Check the result against the legacy site before planning a cutover: the adapter cannot report content already omitted by the API, and it does not recreate routes implemented only by the old frontend.
 
 This bounded slice also maps legacy `hero-video` blocks with exactly one supported `media` asset and an optional single `poster` from their arrays, and preserves validated `html_id` anchors on legacy `form` and `contactForm` sections; missing video, malformed or multiple assets, duplicate anchors, or reserved IDs fail with page/block context.

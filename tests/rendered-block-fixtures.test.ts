@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 
 import { build } from "astro";
+import { buildLegacyFormPlan } from "../src/lib/backstage/legacy-form-plan";
 import newsletterManifest from "../src/blocks/newsletter-signup/manifest.json";
 import archiveManifest from "../src/blocks/press-archive/manifest.json";
 
@@ -381,6 +382,115 @@ test("API builds render nested navigation and publish saved redirects", async ()
   } finally {
     globalThis.fetch = previousFetch;
     for (const key of envKeys) restoreEnv(key, previousEnv.get(key));
+    await rm(outputDirectory, { recursive: true, force: true });
+  }
+});
+
+test("Headless API static build renders only the synthetic legacy form rehearsal contract", async () => {
+  const outputDirectory = await mkdtemp(path.join(os.tmpdir(), "starter-legacy-form-rehearsal-"));
+  const env = {
+    NODE_ENV: "production",
+    BACKSTAGE_SOURCE: "api",
+    BACKSTAGE_PAGE_MODE: "headless",
+    BACKSTAGE_FORM_SUBMISSIONS_ENABLED: "true",
+    BACKSTAGE_API_KEY: "test-api-key",
+    BACKSTAGE_ACCOUNT_ID: "test-account-id",
+    BACKSTAGE_API_URL: "https://form-rehearsal-backstage.test/api",
+    SITE_URL: "https://restaurant.example.test",
+    SITE_INDEXABLE: "false",
+  };
+  const previousEnv = new Map(Object.keys(env).map((key) => [key, process.env[key]]));
+  const previousFetch = globalThis.fetch;
+  const requestedPaths: string[] = [];
+  const formManifest = JSON.parse(await readFile(path.join(root, "src/blocks/contact-form/manifest.json"), "utf8"));
+  const rehearsal = buildLegacyFormPlan({
+    formId: "fixture",
+    definition: {
+      id: "fixture",
+      title: "Example",
+      action: "https://production.example.test/forms/do-not-use",
+      fields: [
+        { id: "name", name: null, label: "Your name", type: "text", required: false },
+        { id: "email", name: null, label: "Email address", type: "email", required: false },
+        { id: "resume", name: null, label: "Resume", type: "file", required: false },
+      ],
+    },
+    legacyFields: [
+      { fieldId: "resume", name: "resume_upload", type: "file", required: true },
+      { fieldId: "name", name: "contact_full_name", type: "text", required: false },
+      { fieldId: "email", name: "reply_to", type: "text", required: false },
+    ],
+  });
+  assert.ok(rehearsal.plan, "the synthetic legacy mapping should produce a renderable plan");
+
+  const responses: Record<string, unknown> = {
+    "/websites": { data: [{ id: "website-1", app_name: "Form Rehearsal Cafe" }] },
+    "/websites/website-1/routes": ["/"],
+    "/pages": { data: [{
+      id: "home",
+      title: "Home",
+      slug: "home",
+      pathname: "/",
+      is_home: true,
+      blocks: [{ id: "rehearsal-form", type: "contact-form", fields: { form_id: "fixture", html_id: "rehearsal-form" } }],
+      settings: null,
+      layout: null,
+    }] },
+    "/navigations": { data: [] },
+    "/locations": { data: [] },
+    "/alerts": { data: [] },
+    "/modules": { data: [{ key: "cms.custom_blocks", enabled: true }] },
+    "/blocks": { data: [formManifest] },
+    "/forms/fixture": {
+      data: { id: "fixture", title: "Example", action: "/__form-rehearsal", fields: rehearsal.plan.fields },
+    },
+    "/redirects": { data: [] },
+  };
+
+  Object.assign(process.env, env);
+  globalThis.fetch = (async (input: RequestInfo | URL, options: RequestInit = {}) => {
+    assert.equal(options.method ?? "GET", "GET", "the static build must never submit the form");
+    const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
+    assert.equal(url.hostname, "form-rehearsal-backstage.test", "the build must not contact production services");
+    const key = url.pathname.replace(/^\/api/, "");
+    requestedPaths.push(key);
+    assert.ok(Object.hasOwn(responses, key), `Unexpected mocked Backstage request: ${key}`);
+    return Response.json(responses[key]);
+  }) as typeof fetch;
+
+  try {
+    await build({ root, outDir: outputDirectory, logLevel: "silent" });
+    const html = await readFile(path.join(outputDirectory, "index.html"), "utf8");
+    const form = footerElements(parseDocument(html), "form")[0];
+    assert.ok(form);
+    assert.equal(form.attribs?.action, "/__form-rehearsal");
+    assert.equal(form.attribs?.method, "post");
+    assert.equal(form.attribs?.enctype, "multipart/form-data");
+
+    const inputs = footerElements(form, "input");
+    assert.deepEqual(inputs.filter((input) => input.attribs?.type !== "hidden").map((input) => input.attribs?.name),
+      ["resume_upload", "contact_full_name", "reply_to"]);
+    const inputNamed = (name: string): HtmlNode => {
+      const input = inputs.find((candidate) => candidate.attribs?.name === name);
+      assert.ok(input, `Expected a rendered input named ${name}.`);
+      return input;
+    };
+    const resume = inputNamed("resume_upload");
+    assert.equal(resume.attribs?.type, "file");
+    assert.equal(resume.attribs?.required, "");
+    const name = inputNamed("contact_full_name");
+    assert.equal(name.attribs?.type, "text");
+    assert.equal(Object.hasOwn(name.attribs ?? {}, "required"), false);
+    const email = inputNamed("reply_to");
+    assert.equal(email.attribs?.type, "text");
+    assert.equal(Object.hasOwn(email.attribs ?? {}, "required"), false);
+
+    assert.ok(requestedPaths.includes("/forms/fixture"), "the test must exercise the mocked Headless form API");
+    assert.ok(requestedPaths.every((requested) => Object.hasOwn(responses, requested)));
+    assert.doesNotMatch(html, /production\.example\.test|do-not-use/);
+  } finally {
+    globalThis.fetch = previousFetch;
+    for (const [key, value] of previousEnv) restoreEnv(key, value);
     await rm(outputDirectory, { recursive: true, force: true });
   }
 });

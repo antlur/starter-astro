@@ -1,12 +1,14 @@
 import { readFileSync } from "node:fs";
+import { buildLegacyFormPlan } from "../src/lib/backstage/legacy-form-plan";
 import { buildLegacyMigrationPlan } from "../src/lib/backstage/legacy-migration-plan";
 import { legacyPreflight } from "../src/lib/backstage/legacy-preflight";
 
 const args = process.argv.slice(2);
-const planRequested = args[0] === "--plan";
-const [input, ...extra] = planRequested ? args.slice(1) : args;
+const planner = args[0] === "--plan" ? buildLegacyMigrationPlan
+  : args[0] === "--form-plan" ? buildLegacyFormPlan : undefined;
+const [input, ...extra] = planner ? args.slice(1) : args;
 if (!input || (input.startsWith("--")) || extra.length) {
-  console.error("Usage: npm run --silent legacy:preflight -- [--plan] <editable-export.json|->");
+  console.error("Usage: npm run --silent legacy:preflight -- [--plan|--form-plan] <local-export.json|->");
   process.exit(1);
 }
 
@@ -19,8 +21,8 @@ try {
 }
 
 try {
-  if (planRequested) {
-    const { report, plan } = buildLegacyMigrationPlan(value);
+  if (planner) {
+    const { report, plan } = planner(value);
     if (plan) console.log(JSON.stringify(plan, null, 2));
     else {
       console.error(JSON.stringify(report, null, 2));
