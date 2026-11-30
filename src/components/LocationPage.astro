@@ -51,6 +51,11 @@ const photoAttrs = location.imageUrl && location.imageWidth && location.imageHei
         {location.email && <a href={`mailto:${location.email}`}>{location.email}</a>}
         {location.mapUrl && <a href={location.mapUrl} target="_blank" rel="noopener noreferrer" {...analyticsLink(GAEvents.CLICK_TO_MAP, { location: "location_page", store: location.slug })}>Get directions</a>}
         {location.loyaltyUrl && <a href={location.loyaltyUrl} target="_blank" rel="noopener noreferrer">Join rewards</a>}
+        {location.emailSignupUrl && (
+          <a href={location.emailSignupUrl} target="_blank" rel="noopener noreferrer">
+            Join the email list<span class="sr-only"> (opens in a new tab)</span>
+          </a>
+        )}
       </div>
       <LocationActions location={location} placement="location_page" />
       {visibleMenuRoutes.length > 0 && (

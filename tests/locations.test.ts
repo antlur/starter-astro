@@ -11,6 +11,15 @@ test("builds a location-specific structured-data URL when the site origin is con
   assert.equal(locationSchemaUrl(undefined, "/locations/north/"), undefined);
 });
 
+test("preserves branch email signup only for safe hosted HTTPS URLs", () => {
+  const url = "https://newsletter.example.test/sign-up?store=north&campaign=site";
+  assert.equal(normalizeLocation({ email_signup_url: ` ${url} ` }).emailSignupUrl, url);
+  for (const unsafe of [undefined, "", null, "http://newsletter.example.test", "//newsletter.example.test",
+    "https://name:secret@newsletter.example.test", "/signup", "javascript:void(0)", { url }]) {
+    assert.equal(normalizeLocation({ email_signup_url: unsafe }).emailSignupUrl, null);
+  }
+});
+
 test("normalizes grouped Backstage hours and collapses adjacent matching days", () => {
   const location = normalizeLocation({
     id: "location-1",

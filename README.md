@@ -38,6 +38,11 @@ Follow the [standard restaurant launch runbook](RESTAURANT_LAUNCH.md) to set up 
 
 Use one Backstage website with multiple public Location records. Assign published menus to the appropriate locations and configure ordering, delivery, reservation and waitlist URLs on the location records. Location pages show their own menus, services, named weekly schedules and dated exceptions. Set location time zones for date-based hours. Public pages are static: changes and the removal of past exceptions are reflected on the next build.
 
+Set **Email Signup URL** on a public Location to add its hosted signup link to
+that branch page. Use the provider's HTTPS URL; the link opens in a new tab
+without embedding or submitting a form. This is separate from a site-wide
+Email Club page or footer signup.
+
 Set **Settings → General → Footer → Location & Hours** in Backstage for a headless website. **Show** adds the branded section to the shared footer: full hours and a map or photo for one location, or a compact directory for multiple locations. **Hide** removes the automatic section, not Locations blocks. **Default** retains the previous single-location fallback. The site-wide footer skips published pages that render an unfiltered Locations block or a generated location view. An authored Locations block filtered by service does not replace the footer.
 
 The website resource exposes an optional `location_hours_footer` field (`show` or `hide`). Missing or unknown values use Default. The footer uses published location and menu routes, and a location-scoped menu footer uses that branch.
