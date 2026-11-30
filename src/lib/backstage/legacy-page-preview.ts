@@ -1,4 +1,4 @@
-import { mediaAltText, safeImageUrl } from "../safe-url";
+import { mediaAltText, safeImageUrl, safeVideoUrl } from "../safe-url";
 
 type RecordValue = Record<string, unknown>;
 
@@ -36,6 +36,8 @@ const mediaKey = (value: unknown): string | null => {
 const isEnabled = (value: unknown): boolean =>
   value === true || value === 1 || value === "1" || value === "true";
 
+const reservedLegacyAnchorIds = new Set(["main-content", "site-primary-navigation"]);
+
 const mapLegacyBlock = (
   value: unknown,
   pagePath: string,
@@ -50,19 +52,57 @@ const mapLegacyBlock = (
   const data = isRecord(value.data) ? value.data : {};
   const id = String(value.id);
   const describeBlock = `Legacy page ${pagePath} block "${type}" (${id})`;
-  const imagesFor = (field: string): unknown[] => {
+  const mediaFor = (
+    field: string,
+    validate: (value: unknown) => string | null,
+    description: string,
+  ): unknown[] => {
     const value = data[field];
     if (value == null || value === "") return [];
 
     return (Array.isArray(value) ? value : [value]).map((item, index) => {
       const mediaId = mediaKey(isRecord(item) ? item.id : item);
-      const image = safeImageUrl(item) ? item : mediaId ? mediaById.get(mediaId) : null;
-      if (!safeImageUrl(image)) {
+      const media = validate(item) ? item : mediaId ? mediaById.get(mediaId) : null;
+      if (!validate(media)) {
         const reference = mediaId ? ` (media ${mediaId})` : "";
-        throw new Error(`${describeBlock} cannot resolve ${field}[${index}]${reference} to an image.`);
+        throw new Error(`${describeBlock} cannot resolve ${field}[${index}]${reference} to ${description}.`);
       }
-      return image;
+      return media;
     });
+  };
+  const imagesFor = (field: string): unknown[] => mediaFor(field, safeImageUrl, "an image");
+  const singleMediaFor = (
+    field: string,
+    validate: (value: unknown) => string | null,
+    description: string,
+    required: boolean,
+  ): unknown | null => {
+    const value = data[field];
+    const items = value == null || value === "" ? [] : Array.isArray(value) ? value : [value];
+
+    if (items.length === 0) {
+      if (required) {
+        throw new Error(`${describeBlock} requires exactly one ${field} asset for ${description}.`);
+      }
+      return null;
+    }
+
+    if (items.length !== 1) {
+      throw new Error(`${describeBlock} has ${items.length} ${field} assets; exactly one is supported.`);
+    }
+
+    return mediaFor(field, validate, description)[0] ?? null;
+  };
+  const htmlIdFor = (): string | null => {
+    const value = data.html_id;
+    if (value == null || value === "") return null;
+    if (typeof value !== "string") {
+      throw new Error(`${describeBlock} has an invalid html_id; it must be a non-empty string without whitespace.`);
+    }
+    if (/\s/.test(value)) {
+      throw new Error(`${describeBlock} has an invalid html_id "${value}"; whitespace is not allowed.`);
+    }
+    return value;
   };
 
   switch (type) {
@@ -81,6 +121,21 @@ const mapLegacyBlock = (
           logo: imagesFor("logo_media_id")[0] ?? null,
         },
       };
+    case "hero-video": {
+      const video = singleMediaFor("media", safeVideoUrl, "a supported video", true);
+      const poster = singleMediaFor("poster", safeImageUrl, "a poster image", false);
+      return {
+        id,
+        type: "video-hero",
+        fields: {
+          eyebrow: "",
+          heading: "",
+          body: "",
+          video,
+          poster,
+        },
+      };
+    }
     case "textEditor":
       return { id, type: "rich-text", fields: { body: text(data.content) } };
     case "imageGrid":
@@ -141,6 +196,7 @@ const mapLegacyBlock = (
     case "form":
     case "contactForm": {
       const form = isRecord(data.form) ? data.form : {};
+      const htmlId = htmlIdFor();
       return {
         id,
         type: "contact-form",
@@ -148,6 +204,7 @@ const mapLegacyBlock = (
           heading: text(data.title),
           body: text(data.subtitle),
           form_id: text(data.form_id) || text(form.id),
+          ...(htmlId ? { html_id: htmlId } : {}),
         },
       };
     }
@@ -180,7 +237,7 @@ export const collectLegacyPageMediaIds = (pages: unknown[]): string[] => {
     if (!isRecord(page) || !Array.isArray(page.blocks)) continue;
     for (const block of page.blocks) {
       if (!isRecord(block) || !isRecord(block.data)) continue;
-      for (const key of ["bg_media_id", "logo_media_id", "media", "media_ids"]) {
+      for (const key of ["bg_media_id", "logo_media_id", "media", "media_ids", "poster"]) {
         collectMediaIds(block.data[key], ids);
       }
     }
@@ -205,6 +262,21 @@ export const normalizeLegacyPreviewPages = (
   }
 
   const pagePath = value.pathname as string;
+  const blocks = value.blocks.map((block, blockIndex) => mapLegacyBlock(block, pagePath, blockIndex, mediaById));
+  const pageAnchorIds = new Set<string>();
+
+  for (const block of blocks) {
+    const htmlId = block.fields.html_id;
+    if (typeof htmlId !== "string") continue;
+    if (reservedLegacyAnchorIds.has(htmlId)) {
+      throw new Error(`Legacy page ${pagePath} block "${block.type}" (${block.id}) uses reserved HTML ID "${htmlId}".`);
+    }
+    if (pageAnchorIds.has(htmlId)) {
+      throw new Error(`Legacy page ${pagePath} has duplicate HTML ID "${htmlId}" in block "${block.type}" (${block.id}).`);
+    }
+    pageAnchorIds.add(htmlId);
+  }
+
   return {
     id: String(value.id),
     title: value.title,
@@ -214,7 +286,7 @@ export const normalizeLegacyPreviewPages = (
     settings: isRecord(value.settings) ? value.settings : null,
     layout: null,
     meta: isRecord(value.meta) ? value.meta : null,
-    blocks: value.blocks.map((block, blockIndex) => mapLegacyBlock(block, pagePath, blockIndex, mediaById)),
+    blocks,
   };
 });
 

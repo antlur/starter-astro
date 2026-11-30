@@ -59,6 +59,80 @@ const legacyPage = (pathname: string, blocks: unknown[]) => ({
   pathname, is_home: pathname === "/", blocks,
 });
 
+test("maps legacy hero-video media and poster arrays to the existing Video Hero block", () => {
+  const rawPages = [legacyPage("/", [{
+    id: "hero-video",
+    block: "hero-video",
+    data: { media: [12], poster: [13] },
+  }])];
+  const video = { id: 12, url: "https://cdn.example.test/hero.mp4", file_name: "hero.mp4" };
+  const poster = { id: 13, url: "/hero-poster.jpg" };
+
+  assert.deepEqual(collectLegacyPageMediaIds(rawPages), ["12", "13"]);
+  const pages = normalizeLegacyPreviewPages(rawPages, new Map([["12", video], ["13", poster]]));
+
+  assert.deepEqual(pages[0].blocks[0], {
+    id: "hero-video",
+    type: "video-hero",
+    fields: {
+      eyebrow: "",
+      heading: "",
+      body: "",
+      video,
+      poster,
+    },
+  });
+});
+
+test("resolves embedded legacy hero-video media URLs", () => {
+  const pages = normalizeLegacyPreviewPages([legacyPage("/video", [{
+    id: "video-1",
+    block: "hero-video",
+    data: {
+      media: [{ url: "https://cdn.example.test/embedded.mp4" }],
+      poster: [{ url: "/embedded-poster.jpg" }],
+    },
+  }])]);
+
+  assert.deepEqual(pages[0].blocks[0].fields.video, { url: "https://cdn.example.test/embedded.mp4" });
+  assert.deepEqual(pages[0].blocks[0].fields.poster, { url: "/embedded-poster.jpg" });
+});
+
+test("reports legacy video conversion gaps with page and block context", () => {
+  const check = (data: unknown, message: RegExp) => assert.throws(
+    () => normalizeLegacyPreviewPages([legacyPage("/video", [{ id: "video-1", block: "hero-video", data }])]),
+    message,
+  );
+
+  check({}, /\/video block "hero-video" \(video-1\).*requires exactly one media asset/);
+  check({ media: [{ url: "https://cdn.example.test/hero.jpg" }] }, /\/video block "hero-video" \(video-1\).*media\[0\].*supported video/);
+  check({ media: ["/first.mp4", "/second.mp4"] }, /\/video block "hero-video" \(video-1\).*2 media assets.*exactly one/);
+  check({ media: ["/hero.mp4"], poster: ["/one.jpg", "/two.jpg"] }, /\/video block "hero-video" \(video-1\).*2 poster assets.*exactly one/);
+});
+
+test("preserves legacy form anchors, keeps case-sensitive IDs, and rejects collisions", () => {
+  const pages = normalizeLegacyPreviewPages([legacyPage("/private-events", [
+    { id: "contact", block: "contactForm", data: { form_id: "form-1", html_id: "private-events-form" } },
+    { id: "form", block: "form", data: { form_id: "form-2", html_id: "Private-events-form" } },
+  ])]);
+
+  assert.equal(pages[0].blocks[0].fields.html_id, "private-events-form");
+  assert.equal(pages[0].blocks[1].fields.html_id, "Private-events-form");
+
+  const check = (htmlIds: unknown[], message: RegExp) => assert.throws(
+    () => normalizeLegacyPreviewPages([legacyPage("/private-events", htmlIds.map((html_id, index) => ({
+      id: `form-${index}`,
+      block: "form",
+      data: { form_id: `form-${index}`, html_id },
+    })))]),
+    message,
+  );
+
+  check(["private-events-form", "private-events-form"], /\/private-events.*duplicate HTML ID "private-events-form"/);
+  check(["private events"], /\/private-events block "form" \(form-0\).*whitespace is not allowed/);
+  check(["main-content"], /\/private-events block "contact-form" \(form-0\).*reserved HTML ID "main-content"/);
+});
+
 test("converts a Garden-style home, menu, gallery, and contact without copying menu data", () => {
   const menu = fixtureSiteContent.menus[0];
   const staleMenu = { id: "other-menu", categories: [] };

@@ -21,6 +21,7 @@ const eyebrow = text("eyebrow");
 const heading = text("heading") || form.title;
 const body = text("body") ? sanitizeRichText(text("body")) : "";
 const submitLabel = text("submit_label") || "Send message";
+const sectionId = typeof fields.html_id === "string" && fields.html_id !== "" ? fields.html_id : undefined;
 const hasFileField = form.fields.some((field) => field.type === "file");
 const submissionsDisabled = import.meta.env.DEV
   || import.meta.env.BACKSTAGE_PAGE_MODE?.trim() === "legacy-preview"
@@ -43,7 +44,7 @@ const inputType = (type: BackstageFormField["type"]): "text" | "email" | "tel" |
 };
 ---
 
-<section class="contact-form-section">
+<section id={sectionId} class="contact-form-section">
   <div class="contact-form-section__intro">
     {eyebrow && <p class="contact-form-section__eyebrow">{eyebrow}</p>}
     {heading && <HeadingTag>{heading}</HeadingTag>}
