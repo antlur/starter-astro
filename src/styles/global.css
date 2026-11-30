@@ -543,6 +543,7 @@ button:focus-visible,
 
 .site-footer__base nav.site-footer__navigation {
   display: block;
+  font-family: var(--font-navigation);
 }
 
 .site-footer-nav-list {
