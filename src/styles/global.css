@@ -545,6 +545,10 @@ button:focus-visible,
   object-fit: contain;
 }
 
+.site-footer__brand img[data-logo-treatment="invert"] {
+  filter: invert(1);
+}
+
 .site-footer__base nav {
   display: flex;
   flex-wrap: wrap;

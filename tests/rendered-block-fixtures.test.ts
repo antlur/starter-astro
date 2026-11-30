@@ -342,6 +342,7 @@ test("API builds render nested navigation and publish saved redirects", async ()
     "BACKSTAGE_API_URL",
     "SITE_URL",
     "SITE_INDEXABLE",
+    "SITE_FOOTER_LOGO_TREATMENT",
   ] as const;
   const previousEnv = new Map(envKeys.map((key) => [key, process.env[key]]));
   const previousFetch = globalThis.fetch;
@@ -360,9 +361,10 @@ test("API builds render nested navigation and publish saved redirects", async ()
   }));
   const requestedPaths: string[] = [];
   const formManifest = JSON.parse(await readFile(path.join(root, "src/blocks/contact-form/manifest.json"), "utf8"));
+  const logo = { url: "https://media.example.test/site-logo.png", width: 180, height: 60 };
   const responses: Record<string, unknown> = {
     "/websites": {
-      data: [{ id: "website-1", app_name: "SDK <Cafe>", header_navigation_id: "navigation-1" }],
+      data: [{ id: "website-1", app_name: "SDK <Cafe>", header_navigation_id: "navigation-1", logo }],
     },
     "/websites/website-1/routes": ["/"],
     "/pages": {
@@ -414,6 +416,7 @@ test("API builds render nested navigation and publish saved redirects", async ()
   process.env.BACKSTAGE_API_URL = "https://navigation-backstage.test/api";
   process.env.SITE_URL = "https://restaurant.example.test";
   process.env.SITE_INDEXABLE = "false";
+  delete process.env.SITE_FOOTER_LOGO_TREATMENT;
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
     const key = `${url.pathname.replace(/^\/api/, "")}${url.search}`;
@@ -449,6 +452,25 @@ test("API builds render nested navigation and publish saved redirects", async ()
     assert.deepEqual(jsonLd.map((document) => document["@type"]), ["Organization"]);
     const organization = oneSchemaOfType(jsonLd, "Organization");
     assert.equal(organization.name, "SDK <Cafe>");
+
+    const assertPrimaryLogos = (markup: string, footerTreatment?: string) => {
+      const links = footerElements(parseDocument(markup), "a");
+      for (const [className, treatment] of [["site-brand", undefined], ["site-footer__brand", footerTreatment]] as const) {
+        const [link] = footerWithClass(links, className);
+        assert.equal(link?.attribs?.href, "/");
+        assert.equal(link?.attribs?.["aria-label"], "SDK <Cafe> home");
+        const [image] = footerElements(link, "img");
+        assert.equal(image?.attribs?.src, logo.url);
+        assert.equal(image?.attribs?.alt, "");
+        assert.equal(image?.attribs?.width, String(logo.width));
+        assert.equal(image?.attribs?.height, String(logo.height));
+        assert.equal(image?.attribs?.["data-logo-treatment"], treatment);
+      }
+    };
+    assertPrimaryLogos(html);
+    process.env.SITE_FOOTER_LOGO_TREATMENT = "invert";
+    await build({ root, outDir: outputDirectory, logLevel: "silent" });
+    assertPrimaryLogos(await readFile(path.join(outputDirectory, "index.html"), "utf8"), "invert");
   } finally {
     globalThis.fetch = previousFetch;
     for (const key of envKeys) restoreEnv(key, previousEnv.get(key));
