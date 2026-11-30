@@ -107,6 +107,7 @@ const legacyLocationHours = pathname === "/"
 const footerLocations = locationScopedMenu && currentLocation
   ? locationRoutes.filter(({ location }) => location.id === currentLocation.id)
   : locationRoutes;
+const photoGridFooter = footerLocations.length > 1 && import.meta.env.SITE_LOCATION_FOOTER_LAYOUT === "photo-grid";
 const showLocationHoursFooter = site.locationHoursFooter === "show"
   && !notFound
   && !generatedLocationPage
@@ -228,7 +229,10 @@ const homepageRestaurant = homepageLocation && locationStructuredData(homepageLo
         <LocationDirectoryPage
           id={locationFragment}
           locations={footerLocations}
-          section={{ heading: "Location & Hours", intro: "", layout: "visit-panel", isPrimary: false, condensed: footerLocations.length > 1 }}
+          section={{
+            heading: "Location & Hours", intro: "", layout: photoGridFooter ? "photo-grid" : "visit-panel",
+            isPrimary: false, condensed: !photoGridFooter && footerLocations.length > 1,
+          }}
         />
       )}
       {promotionBlocks.filter(({ placement }) => placement !== "before-location-hours")

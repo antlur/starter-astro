@@ -2,7 +2,7 @@
 import { GAEvents, GALocations } from "@antlur/backstage/constants/google-events";
 import { sanitizeRichText } from "../lib/sanitize-rich-text";
 import { phoneLabel } from "../lib/phone-label";
-import { analyticsLink } from "../lib/analytics";
+import { analyticsLink, serviceAnalytics } from "../lib/analytics";
 import { hasLocationSchedule, type LocationService, type SiteLocation } from "../lib/backstage/locations";
 import LocationActions from "./LocationActions.astro";
 import LocationSchedule from "./LocationSchedule.astro";
@@ -69,6 +69,15 @@ const LocationHeading = section && !section.isPrimary ? "h3" : "h2";
         const description = showDescriptions && location.description ? sanitizeRichText(location.description) : "";
         const regularHours = !detailedVisit && (!purpose || purpose === "menu") && location.hours.length === 1 ? location.hours[0] : null;
         const map = detailedVisit ? location.mapEmbedUrl : null;
+        const photoGrid = section?.layout === "photo-grid";
+        const photoService = serviceSection && photoGrid
+          ? services?.find((kind) => locationServiceLinks(location, kind).length > 0)
+          : undefined;
+        const photoHref = photoService ? locationServiceLinks(location, photoService)[0]?.url
+          : !purpose && (photoGrid || !section) ? path : undefined;
+        const Photo = photoHref ? "a" : "div";
+        const { name: photoEvent, ...photoParams } = photoService ? serviceAnalytics[photoService] : { name: null };
+        const showPhoto = location.imageUrl && !condensedVisit && section?.layout !== "compact" && (!purpose || photoService);
         return (
           <article class="location-card">
             <div class="location-card__content">
@@ -123,7 +132,13 @@ const LocationHeading = section && !section.isPrimary ? "h3" : "h2";
             </div>
             {map
               ? <iframe class="location-card__map" src={map} title={`Map to ${location.name}`} loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen />
-              : !condensedVisit && !purpose && section?.layout !== "compact" && location.imageUrl && <img class="location-card__image" src={location.imageUrl} alt={location.imageAlt} width={location.imageWidth ?? 1600} height={location.imageHeight ?? 1000} loading="lazy" decoding="async" />}
+              : showPhoto && (
+                <Photo class="location-card__image" href={photoHref}
+                  aria-label={photoHref ? photoService ? `${locationServices[photoService].label} at ${location.name}` : `Location details for ${location.name}` : undefined}
+                  {...(photoEvent ? analyticsLink(photoEvent, { ...photoParams, location: GALocations.LOCATION_CARD, store: location.slug }) : {})}>
+                  <img src={location.imageUrl} alt={location.imageAlt} width={location.imageWidth ?? 1600} height={location.imageHeight ?? 1000} loading="lazy" decoding="async" />
+                </Photo>
+              )}
           </article>
         );
       })}
@@ -182,7 +197,18 @@ const LocationHeading = section && !section.isPrimary ? "h3" : "h2";
     width: 100%;
     height: auto;
     aspect-ratio: 16 / 10;
+    overflow: hidden;
+  }
+
+  .location-card__image img {
+    display: block;
+    width: 100%;
+    height: 100%;
     object-fit: cover;
+  }
+
+  a.location-card__image:focus-visible {
+    outline-offset: -4px;
   }
 
   .location-card__content {
@@ -326,6 +352,17 @@ const LocationHeading = section && !section.isPrimary ? "h3" : "h2";
 
   .location-directory--photo-grid .location-card__image {
     order: -1;
+  }
+
+  :global(.site-footer) > .location-directory--photo-grid {
+    width: 100%;
+    padding-inline: var(--ui-container-inset);
+    background: var(--theme-color-footer-location);
+    color: var(--theme-color-footer-location-foreground);
+  }
+
+  :global(.site-footer) > .location-directory--photo-grid .location-card {
+    color: var(--theme-color-foreground);
   }
 
   .location-directory--photo-grid .location-card:only-child:has(.location-card__image) {

@@ -726,6 +726,7 @@ test("authored service paths show only eligible public branches, with their link
     BACKSTAGE_API_URL: "https://service-options-backstage.test/api", SITE_INDEXABLE: "false", SITE_URL: "https://service.example.test",
     SITE_LOCATION_ORDER: "unknown, west, west, hidden, unrouted",
     SITE_LOCATION_CARD_SERVICES: "unknown, waitlist, waitlist",
+    SITE_LOCATION_FOOTER_LAYOUT: "photo-grid",
   };
   const previousEnv = new Map(Object.keys(env).map((key) => [key, process.env[key]]));
   Object.assign(process.env, env);
@@ -737,9 +738,11 @@ test("authored service paths show only eligible public branches, with their link
   const unavailable = "https://provider.example.test/unlisted";
   const branchStatus = "Now Open <today>";
   const link = (url: string) => [{ url, service: "Provider" }];
+  const featuredMedia = { url: "/favicon.svg", alt: "Branch exterior", width: 1200, height: 800 };
   const branch = (id: string, fields: Record<string, unknown>) => ({
     id, name: id, slug: id.toLowerCase(), status: "open", address: "5 Main Street",
     city: "Example City", state: "IL", zip: "60173", phone: "847-555-0100", map_link: "https://maps.example.test/location",
+    featured_media: featuredMedia,
     ...fields,
   });
   const locations = [
@@ -810,10 +813,25 @@ test("authored service paths show only eligible public branches, with their link
         assert.equal(footerElements(card, "today").length, 0, "status text must not be interpreted as HTML");
       }
     };
+    const assertPhotos = (container: HtmlNode, destinations: string[]) => {
+      const photos = footerWithClass(footerElements(container, "a"), "location-card__image");
+      assert.deepEqual(photos.map((photo) => photo.attribs?.href), destinations);
+      for (const photo of photos) {
+        assert.equal(photo.attribs?.target, undefined);
+        assert.match(photo.attribs?.["aria-label"] ?? "", /West|East/);
+        const [image] = footerElements(photo, "img");
+        assert.equal(image?.attribs?.src, featuredMedia.url);
+        assert.equal(image?.attribs?.alt, featuredMedia.alt);
+        assert.equal(image?.attribs?.width, String(featuredMedia.width));
+        assert.equal(image?.attribs?.height, String(featuredMedia.height));
+      }
+      return photos;
+    };
     const assertWaitlistCards = (container: Parameters<typeof footerElements>[0]) => {
       const cards = footerWithClass(footerElements(container, "article"), "location-card");
       assert.deepEqual(branchHeadings(container), ["West", "East"]);
       assertBranchStatus(container);
+      assertPhotos(container, ["/locations/west/", "/locations/east/"]);
       const linksByCard = cards.map((card) => footerElements(card, "a"));
       const providerLinks = linksByCard.map((links) =>
         links.filter(({ attribs }) => attribs?.href?.startsWith("https://provider.example.test/")),
@@ -842,7 +860,13 @@ test("authored service paths show only eligible public branches, with their link
       assert.doesNotMatch(DomUtils.textContent(main), /Hidden|Unrouted/);
       if (id === "reservations") assert.match(DomUtils.textContent(main), /Monday-Friday up to 6 guests/);
       assert.deepEqual(footerElements(main, "form"), []);
-      const anchors = footerElements(main, "a").map(({ attribs }) => attribs!);
+      const photos = assertPhotos(main, expected.map(([url]) => url!));
+      assert.deepEqual(photos.map(({ attribs }) => {
+        const params = JSON.parse(attribs!["data-ga-params"]);
+        assert.equal(params.location, "location_card");
+        return [attribs!.href, attribs!["data-ga-event"], params.store, params.order_type];
+      }), expected);
+      const anchors = footerElements(main, "a").filter((link) => !photos.includes(link)).map(({ attribs }) => attribs!);
       const providers = anchors.filter(({ href }) => href.startsWith("https://provider.example.test/"));
       assert.deepEqual(providers.map((attributes) => {
         assert.equal(attributes.target, "_blank");
@@ -854,10 +878,14 @@ test("authored service paths show only eligible public branches, with their link
       assert.ok(anchors.some(({ href }) => href === "https://maps.example.test/location"));
       assert.ok(anchors.some(({ href }) => href === "tel:8475550100"));
       const footer = footerElements(doc, "footer")[0];
-      assert.ok(footerElements(footer, "section").some(({ attribs }) => attribs?.id === "location"));
+      assert.ok(footerWithClass(footerElements(footer, "section"), "location-directory--photo-grid")
+        .some(({ attribs }) => attribs?.id === "location"));
       assertWaitlistCards(footer);
     }
-    assert.match(await readFile(path.join(outDir, "delivery", "index.html"), "utf8"), new RegExp(delivery));
+    const deliveryPage = parseDocument(await readFile(path.join(outDir, "delivery", "index.html"), "utf8"));
+    const deliveryMain = footerElements(deliveryPage, "main")[0];
+    assert.ok(footerElements(deliveryMain, "a").some((link) => link.attribs?.href === delivery));
+    assertPhotos(deliveryMain, []);
   } finally {
     globalThis.fetch = originalFetch;
     for (const [name, value] of previousEnv) restoreEnv(name, value);
