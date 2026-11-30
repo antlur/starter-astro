@@ -386,7 +386,7 @@ test("API builds render nested navigation and publish saved redirects", async ()
   }
 });
 
-test("Headless API builds preserve a legacy single-location restaurant's menu and visit links", async () => {
+test("Headless API builds preserve a legacy restaurant's menu, visit, and footer links", async () => {
   const outDir = await mkdtemp(path.join(os.tmpdir(), "starter-plural-menus-"));
   const originalFetch = globalThis.fetch;
   const env = {
@@ -416,9 +416,17 @@ test("Headless API builds preserve a legacy single-location restaurant's menu an
       heading: "Get In Line", body: "<p>No locations are currently available to join the waitlist.</p>",
     } }],
   };
+  const statement = {
+    id: "statement", title: "Accessibility Statement", slug: "accessibility", pathname: "/accessibility", is_home: false,
+    blocks: [{ id: "policy", type: "rich-text", fields: {
+      heading: "Accessibility Statement",
+      body: '<h2>Feedback</h2><p>For assistance, see <a href="/location/">our location and contact information</a>.</p>',
+    } }],
+  };
   const richTextManifest = JSON.parse(await readFile(path.join(root, "src/blocks/rich-text/manifest.json"), "utf8"));
   const orderUrl = "https://ordering.example.test/tavern";
   const reservationUrl = "https://reservations.example.test/tavern";
+  const signupUrl = "https://newsletter.example.test/tavern";
   const loyaltyUrl = "https://rewards.example.test/tavern";
   const directionsUrl = "https://maps.example.test/tavern";
   const location = {
@@ -433,6 +441,7 @@ test("Headless API builds preserve a legacy single-location restaurant's menu an
   const resolutions = new Map<string, unknown>([
     ["/", { type: "page", data: home, meta: { id: "home", type: "page", path: "/" } }],
     ["/waitlist", { type: "page", data: waitlist, meta: { id: waitlist.id, type: "page", path: "/waitlist" } }],
+    ["/accessibility", { type: "page", data: statement, meta: { id: statement.id, type: "page", path: "/accessibility" } }],
     ["/location", { type: "location", data: location, meta: { id: location.id, type: "location", path: "/location" } }],
     ["/menus", {
       type: "menu", data: [brunchSummary, draftSummary, dinnerSummary],
@@ -449,17 +458,27 @@ test("Headless API builds preserve a legacy single-location restaurant's menu an
       { id: "order", parent_id: null, text: "Order Online", url: orderUrl, type: "link", style: "button", children: [] },
     ],
   };
+  const footerNavigation = {
+    id: "footer-1", name: "Footer",
+    items: [
+      { id: "statement", parent_id: null, text: statement.title, url: statement.pathname, type: "link", style: "link", children: [] },
+      { id: "signup", parent_id: null, text: "Join the newsletter", url: signupUrl, type: "link", style: "button", new_window: true, children: [] },
+    ],
+  };
   const redirects = [
     ["/menu", "/menus/", 301],
     ["/locations", "/location/", 302],
     ["/locations/tavern", "/location/", 301],
   ] as const;
   const responses: Record<string, unknown> = {
-    "/websites": { data: [{ id: "website-1", app_name: "Tavern Fixture", header_navigation_id: navigation.id }] },
+    "/websites": { data: [{
+      id: "website-1", app_name: "Tavern Fixture", header_navigation_id: navigation.id, footer_navigation_id: footerNavigation.id,
+    }] },
     "/websites/website-1/routes": [...resolutions.keys(), "/menus/brunch"],
-    "/pages": { data: [home, waitlist] },
-    "/navigations": { data: [navigation] },
+    "/pages": { data: [home, waitlist, statement] },
+    "/navigations": { data: [navigation, footerNavigation] },
     "/navigations/navigation-1": { data: navigation },
+    "/navigations/footer-1": { data: footerNavigation },
     "/locations": { data: [location] },
     "/alerts": { data: [] },
     "/modules": { data: [{ key: "cms.custom_blocks", enabled: true }] },
@@ -522,6 +541,26 @@ test("Headless API builds preserve a legacy single-location restaurant's menu an
     assert.ok(waitlistMain);
     assert.deepEqual(footerElements(waitlistMain, "form"), []);
     assert.deepEqual(footerElements(waitlistMain, "a"), []);
+    const statementDoc = parseDocument(await htmlAt("accessibility"));
+    const statementMain = footerElements(statementDoc, "main")[0];
+    assert.deepEqual(footerElements(statementMain, "h1").map(DomUtils.textContent), [statement.title]);
+    assert.deepEqual(footerElements(statementMain, "h2").map(DomUtils.textContent), ["Feedback"]);
+    assert.ok(footerElements(statementMain, "a").some((link) => link.attribs?.href === "/location/"));
+    for (const page of [parseDocument(await htmlAt("")), statementDoc]) {
+      const footer = footerElements(page, "footer")[0];
+      const links = footerElements(footer, "a");
+      const policyLink = links.find((link) => link.attribs?.href === "/accessibility/");
+      assert.ok(policyLink);
+      assert.equal(DomUtils.textContent(policyLink), statement.title);
+      assert.equal(policyLink.attribs?.class?.includes("site-footer-nav-link--button") ?? false, false);
+      const signupLinks = links.filter((link) => link.attribs?.href === signupUrl);
+      assert.equal(signupLinks.length, 1);
+      const signup = signupLinks[0];
+      assert.equal(signup.attribs?.class, "site-footer-nav-link--button");
+      assert.equal(signup.attribs?.target, "_blank");
+      assert.equal(signup.attribs?.rel, "noopener noreferrer");
+      assert.deepEqual(footerElements(footer, "form"), []);
+    }
     assert.deepEqual((await readdir(path.join(outDir, "menus"))).sort(), ["brunch", "dinner", "index.html"]);
     for (const path of ["menu", "locations", "locations/tavern", "order-online", "reservations"]) {
       await assert.rejects(htmlAt(path), { code: "ENOENT" });

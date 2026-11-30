@@ -611,6 +611,27 @@ button:focus-visible,
   text-underline-offset: 0.2em;
 }
 
+.site-footer-nav-list:has(> li > .site-footer-nav-link--button) {
+  align-items: baseline;
+}
+
+.site-footer__base a.site-footer-nav-link--button {
+  display: inline-flex;
+  min-block-size: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  padding: 0.55rem 0.9rem;
+  border: 1px solid currentColor;
+  border-radius: var(--ui-radius-button);
+  text-align: center;
+  text-transform: none;
+  overflow-wrap: anywhere;
+}
+
+.site-footer__navigation a:focus-visible {
+  outline-color: currentColor;
+}
+
 .site-footer__base small {
   font-size: 0.82rem;
 }
