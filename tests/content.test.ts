@@ -242,10 +242,11 @@ test("keeps older synced gallery schemas usable until photo viewing is selected"
   assert.doesNotThrow(() => check(pageWith("lightbox"), currentDefinition));
 });
 
-test("Locations exposes presentation fields but no duplicated branch data", () => {
+test("Locations exposes presentation and service fields but no duplicated branch data", () => {
   const { schema } = blockManifest("locations");
-  assert.deepEqual(schema.fields.map(({ slug }) => slug), ["heading", "intro", "layout"]);
+  assert.deepEqual(schema.fields.map(({ slug }) => slug), ["heading", "intro", "layout", "service"]);
   assert.deepEqual(schema.fields.find(({ slug }) => slug === "layout")?.options?.map(({ value }) => value), ["compact", "photo-grid", "visit-panel"]);
+  assert.deepEqual(schema.fields.find(({ slug }) => slug === "service")?.options?.map(({ value }) => value), ["all", "ordering", "reservation", "waitlist"]);
 });
 
 test("Image Link Grid provides accessible linked-image fields and a local renderer", () => {
@@ -914,13 +915,14 @@ test("rejects account block schemas that drift from the local field contract", (
   );
 });
 
-test("existing accounts can use their previous restaurant block schemas until they select a new layout", () => {
+test("existing accounts can use their previous restaurant block schemas until they select a new option", () => {
   for (const [manifest, field, newValue, withdrawnOption] of [
     [heroManifest, "variant", "compact", "compact"],
     [cardGridManifest, "layout", "lead-feature", null],
     [mediaWithTextManifest, "section_width", "edge-to-edge", "edge-to-edge"],
     [mediaWithTextManifest, "tone", "inverse", null],
     [blockManifest("locations"), "layout", "visit-panel", "visit-panel"],
+    [blockManifest("locations"), "service", "ordering", null],
   ] as const) {
     const previousFields = manifest.schema.fields
       .filter(({ slug }) => slug !== field || withdrawnOption !== null)

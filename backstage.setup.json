@@ -684,6 +684,31 @@
               }
             ],
             "order": 2
+          },
+          {
+            "name": "Service",
+            "slug": "service",
+            "type": "select",
+            "description": "Show only locations offering the selected service. Order online includes pickup and delivery.",
+            "options": [
+              {
+                "label": "All locations",
+                "value": "all"
+              },
+              {
+                "label": "Order online",
+                "value": "ordering"
+              },
+              {
+                "label": "Reservations",
+                "value": "reservation"
+              },
+              {
+                "label": "Waitlist",
+                "value": "waitlist"
+              }
+            ],
+            "order": 3
           }
         ]
       }

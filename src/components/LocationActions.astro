@@ -5,12 +5,12 @@ import { locationServiceLinks, locationServices } from "../site/location-choices
 
 interface Props {
   location: SiteLocation;
-  service?: LocationService;
+  services?: readonly LocationService[];
+  newTab?: boolean;
   placement?: "location_card" | "location_page";
 }
 
-const { location, service, placement = "location_page" } = Astro.props;
-const services = service ? [service] : Object.keys(locationServices) as LocationService[];
+const { location, services = Object.keys(locationServices) as LocationService[], newTab, placement = "location_page" } = Astro.props;
 const actions = services.flatMap((kind) => {
   const links = locationServiceLinks(location, kind);
   return links.map((link) => ({
@@ -24,7 +24,10 @@ const actions = services.flatMap((kind) => {
 {actions.length > 0 && (
   <ul class="location-actions" aria-label={`Services at ${location.name}`}>
     {actions.map(({ url, label, analytics: { name, ...params } }) => (
-      <li><a href={url} {...analyticsLink(name, { ...params, location: placement, store: location.slug })}>{label}<span class="sr-only"> at {location.name}</span></a></li>
+      <li>
+        <a href={url} target={newTab ? "_blank" : undefined} rel={newTab ? "noopener noreferrer" : undefined}
+          {...analyticsLink(name, { ...params, location: placement, store: location.slug })}>{label}<span class="sr-only"> at {location.name}{newTab ? " (opens in a new tab)" : ""}</span></a>
+      </li>
     ))}
   </ul>
 )}
