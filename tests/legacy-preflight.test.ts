@@ -34,6 +34,33 @@ test("reports all editable block mapping gaps without echoing stored content", (
   assert.doesNotMatch(JSON.stringify(report), /private|not for the report|existing-layout/);
 });
 
+test("recognizes home-feature links and flags unsafe URLs without exposing them", () => {
+  const unsafeUrl = "file:///private/customer-records/private-menu.pdf";
+  const report = legacyPreflight([
+    page("/", [{
+      id: "valid-feature",
+      type: "nonnopinos:home_feature",
+      data: { title: "At the table", box_1_text: "Weekly specials", box_1_url: "/weekly-specials" },
+    }]),
+    page("/private-dining", [{
+      id: "unsafe-feature",
+      type: "nonnopinos:home_feature",
+      data: { box_2_text: "Private dining", box_2_url: unsafeUrl },
+    }]),
+  ]);
+
+  assert.deepEqual(report.targets, { "card-grid": 1 });
+  assert.deepEqual(report.issues, [{
+    code: "unsupported-configuration",
+    pathname: "/private-dining",
+    blockId: "unsafe-feature",
+    blockType: "nonnopinos:home_feature",
+    field: "box_2_url",
+  }]);
+  assert.equal(report.cutoverVerified, false);
+  assert.doesNotMatch(JSON.stringify(report), /file:\/\/|customer-records|private-menu/);
+});
+
 test("reports named layout templates and does not treat object prototypes as renderer mappings", () => {
   const report = legacyPreflight([page("/events", [
     { id: "events", type: "__proto__", data: [] },

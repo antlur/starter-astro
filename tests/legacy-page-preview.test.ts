@@ -225,6 +225,60 @@ test("keeps existing nightly specials in page order without adding a currency or
   ]);
 });
 
+test("maps Nonnopinos home features in place with resolved images and safe links", () => {
+  const rawPages = [legacyPage("/", [
+    { id: "before", block: "textEditor", data: { content: "Before" } },
+    {
+      id: "home-feature",
+      block: "nonnopinos:home_feature",
+      data: {
+        title: "At the table",
+        subtitle: "Dinner & drinks <tonight>",
+        box_1_text: "Weekly specials",
+        box_1_image: [41],
+        box_1_url: "/weekly-specials",
+        box_2_text: "Private dining",
+        box_2_image: [42],
+        box_2_url: "file:///private/customer-records/private-menu.pdf",
+        box_3_text: "Handmade pasta",
+        box_3_image: [43],
+      },
+    },
+    { id: "after", block: "imageGrid", data: { media_ids: [] } },
+  ])];
+  const firstImage = { id: 41, url: "https://images.example.test/weekly-specials.jpg", alt: "Weekly specials" };
+  const secondImage = { id: 42, url: "https://images.example.test/private-dining.jpg", alt: "Private dining room" };
+  const thirdImage = { id: 43, url: "https://images.example.test/handmade-pasta.jpg", alt: "Handmade pasta" };
+  const media = new Map([["41", firstImage], ["42", secondImage], ["43", thirdImage]]);
+
+  assert.deepEqual(collectLegacyPageMediaIds(rawPages).sort(), ["41", "42", "43"]);
+  const [page] = normalizeLegacyPreviewPages(rawPages, media);
+
+  assert.deepEqual(page.blocks.map(({ type }) => type), ["rich-text", "card-grid", "image", "image-gallery"]);
+  assert.deepEqual(page.blocks.map(({ id }) => id).filter((id) => id === "before" || id === "after"), ["before", "after"]);
+
+  const feature = page.blocks[1];
+  assert.equal(feature.fields.eyebrow, "Dig In");
+  assert.equal(feature.fields.heading, "At the table");
+  assert.equal(feature.fields.intro, "Dinner &amp; drinks &lt;tonight&gt;");
+  const cards = feature.fields.cards as Array<Record<string, unknown>>;
+  assert.equal(cards.length, 2);
+  assert.equal(cards[0].title, "Weekly specials");
+  assert.deepEqual(cards[0].image, firstImage);
+  assert.equal(cards[0].imageAlt, "Weekly specials");
+  assert.equal(cards[0].link_url, "/weekly-specials/");
+  assert.equal(cards[1].title, "Private dining");
+  assert.deepEqual(cards[1].image, secondImage);
+  assert.equal(cards[1].imageAlt, "Private dining room");
+  assert.equal(cards[1].link_url, "");
+
+  assert.equal(page.blocks[2].type, "image");
+  assert.deepEqual(page.blocks[2].fields.image, thirdImage);
+  assert.equal(page.blocks[2].fields.imageAlt, "Handmade pasta");
+  assert.equal(page.blocks[2].fields.caption, "Handmade pasta");
+  assert.doesNotMatch(JSON.stringify(page), /file:\/\/|customer-records|private-menu/);
+});
+
 test("reports legacy conversion gaps with page, block, and field context", () => {
   const check = (block: string, data: unknown, message: RegExp) =>
     assert.throws(() => normalizeLegacyPreviewPages([legacyPage("/specials", [{ id: "b1", block, data }])]), message);

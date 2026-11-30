@@ -1,4 +1,5 @@
-import { mediaAltText, safeImageUrl, safeVideoUrl } from "../safe-url";
+import { escapeText } from "entities";
+import { mediaAltText, safeImageUrl, safeSiteLinkUrl, safeVideoUrl } from "../safe-url";
 import { sharedPageFragments } from "../page-fragments";
 import { readLegacyCampaignerSignup } from "../campaigner-signup";
 
@@ -45,12 +46,15 @@ interface LegacyBlockContract {
   fields: readonly string[];
   singleMedia?: readonly string[];
   requiredEnabled?: string;
-  validateField?: { name: string; accepts: (value: unknown) => boolean };
+  validateFields?: Readonly<Record<string, (value: unknown) => boolean>>;
 }
 
 const galleryContract = { target: "image-gallery", fields: ["title", "max_columns", "media_ids"] };
 const formContract = { target: "contact-form", fields: ["title", "subtitle", "form_id", "form", "html_id"] };
 const specialContract = { target: "menu-special", fields: ["title", "description", "price"] };
+const homeFeatureMedia = ["box_1_image", "box_2_image", "box_3_image"] as const;
+const absentLink = (value: unknown): boolean => value == null || (typeof value === "string" && !value.trim());
+const optionalSafeLink = (value: unknown): boolean => absentLink(value) || safeSiteLinkUrl(value) !== null;
 const legacyBlockContracts: Readonly<Record<string, LegacyBlockContract>> = {
   hero: { target: "hero", fields: ["content", "bg_media_id", "logo_media_id", "full_width"], singleMedia: ["logo_media_id"] },
   "hero-video": { target: "video-hero", fields: ["media", "poster"], singleMedia: ["media", "poster"] },
@@ -60,6 +64,15 @@ const legacyBlockContracts: Readonly<Record<string, LegacyBlockContract>> = {
   menu: { target: "menu", fields: ["menu_id"] },
   simpleMenuItem: specialContract,
   "nonnopinos:simple_menu_item": specialContract,
+  "nonnopinos:home_feature": {
+    target: "card-grid",
+    fields: [
+      "title", "subtitle", ...homeFeatureMedia,
+      "box_1_text", "box_1_url", "box_2_text", "box_2_url", "box_3_text", "box_3_url",
+    ],
+    singleMedia: homeFeatureMedia,
+    validateFields: { box_1_url: optionalSafeLink, box_2_url: optionalSafeLink, box_3_url: absentLink },
+  },
   media_with_text: {
     target: "media-with-text",
     fields: ["title", "subtitle", "content", "media", "media_on_right", "full_width", "cta_label", "cta_url"],
@@ -70,7 +83,7 @@ const legacyBlockContracts: Readonly<Record<string, LegacyBlockContract>> = {
   html: {
     target: "newsletter-signup",
     fields: ["html"],
-    validateField: { name: "html", accepts: (value) => readLegacyCampaignerSignup(value) !== null },
+    validateFields: { html: (value) => readLegacyCampaignerSignup(value) !== null },
   },
   form: formContract,
   contactForm: formContract,
@@ -84,7 +97,7 @@ const mapLegacyBlock = (
   pagePath: string,
   index: number,
   mediaById: ReadonlyMap<string, unknown>,
-): LegacyPreviewBlock => {
+): LegacyPreviewBlock | LegacyPreviewBlock[] => {
   if (!isRecord(value) || (typeof value.id !== "string" && typeof value.id !== "number")) {
     throw new Error(`Legacy page ${pagePath} has an invalid block at index ${index}.`);
   }
@@ -219,6 +232,39 @@ const mapLegacyBlock = (
       if (!title) throw new Error(`${describeBlock} has no dish title.`);
       return { id, type: target, fields: { title, description: text(data.description), price: text(data.price) } };
     }
+    case "nonnopinos:home_feature": {
+      const cards = [1, 2].flatMap((slot) => {
+        const title = text(data[`box_${slot}_text`]).trim();
+        const image = singleMediaFor(`box_${slot}_image`, safeImageUrl, "a featured image", false);
+        const linkUrl = safeSiteLinkUrl(data[`box_${slot}_url`]);
+        return title || image ? [{
+          title,
+          image,
+          imageAlt: mediaAltText(image) || title,
+          link_label: title,
+          link_url: linkUrl ?? "",
+        }] : [];
+      });
+      const feature: LegacyPreviewBlock = {
+        id,
+        type: target,
+        fields: {
+          eyebrow: "Dig In",
+          heading: text(data.title),
+          intro: escapeText(text(data.subtitle)),
+          cards,
+        },
+      };
+      const image = singleMediaFor("box_3_image", safeImageUrl, "a follow-up image", false);
+      return image ? [
+        feature,
+        {
+          id: `${id}:photo`,
+          type: "image",
+          fields: { image, imageAlt: mediaAltText(image), caption: text(data.box_3_text) },
+        },
+      ] : feature;
+    }
     case "media_with_text": {
       const image = imagesFor("media")[0] ?? null;
       return {
@@ -299,7 +345,10 @@ export const collectLegacyPageMediaIds = (pages: unknown[]): string[] => {
     if (!isRecord(page) || !Array.isArray(page.blocks)) continue;
     for (const block of page.blocks) {
       if (!isRecord(block) || !isRecord(block.data)) continue;
-      for (const key of ["bg_media_id", "logo_media_id", "media", "media_ids", "poster"]) {
+      const keys = block.block === "nonnopinos:home_feature"
+        ? homeFeatureMedia
+        : ["bg_media_id", "logo_media_id", "media", "media_ids", "poster"];
+      for (const key of keys) {
         collectMediaIds(block.data[key], ids);
       }
     }
@@ -324,7 +373,7 @@ export const normalizeLegacyPreviewPages = (
   }
 
   const pagePath = value.pathname as string;
-  const blocks = value.blocks.map((block, blockIndex) => mapLegacyBlock(block, pagePath, blockIndex, mediaById));
+  const blocks = value.blocks.flatMap((block, blockIndex) => mapLegacyBlock(block, pagePath, blockIndex, mediaById));
   const pageAnchorIds = new Set<string>();
 
   for (const block of blocks) {

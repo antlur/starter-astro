@@ -60,13 +60,13 @@ export const legacyPreflight = (value: unknown) => {
       }
 
       const data = record(block.data) ? block.data : {};
+      const configurationIssues = Object.entries(contract.validateFields ?? {})
+        .flatMap(([field, accepts]) => accepts(data[field]) ? [] : [field]);
       if (contract.requiredEnabled && !isLegacyEnabled(data[contract.requiredEnabled])) {
-        issues.push({ code: "unsupported-configuration", ...context, field: contract.requiredEnabled });
-      } else if (contract.validateField && !contract.validateField.accepts(data[contract.validateField.name])) {
-        issues.push({ code: "unsupported-configuration", ...context, field: contract.validateField.name });
-      } else {
-        targets.set(contract.target, (targets.get(contract.target) ?? 0) + 1);
+        configurationIssues.push(contract.requiredEnabled);
       }
+      for (const field of configurationIssues) issues.push({ code: "unsupported-configuration", ...context, field });
+      if (configurationIssues.length === 0) targets.set(contract.target, (targets.get(contract.target) ?? 0) + 1);
       for (const [field, fieldValue] of Object.entries(data)) {
         if (!contract.fields.includes(field)) {
           issues.push({ code: "unmapped-field", ...context, field });

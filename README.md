@@ -86,6 +86,8 @@ The Upcoming Events block reads events from Backstage at build time and requires
 
 Legacy Preview is not the new-site setup or migration path. Do not use customer content or assets as starter data. New sites should use the default `headless` mode, sync the starter's account-block definitions, and create their own pages and content in Backstage. Legacy Preview is never a production publishing mode: it is API-only, rejects indexable output, does not change account settings, does not submit forms, and does not write to Backstage. Routes outside Backstage's canonical public route graph are not published.
 
+The old homepage feature maps to a Card Grid followed by an Image block. An unsafe tile URL, such as a local file, is reported in preflight and left unlinked in the preview; its label and image are preserved.
+
 Before converting a legacy site, save the editable page array from the authenticated Backstage MCP `get-pages-tool` for one website outside the repository. Do not export the public `/pages` response: it can omit saved data. Confirm that the export contains all the website's pages; the MCP list has a result limit. Inspect it locally:
 
 ```bash

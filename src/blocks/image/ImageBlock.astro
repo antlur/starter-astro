@@ -10,6 +10,7 @@ const { block } = Astro.props;
 const media = block.fields.image;
 const src = safeImageUrl(media);
 const dimensions = mediaDimensions(media);
+const boundHeight = !dimensions || dimensions.height > dimensions.width;
 const imageAlt = safeAltText(block.fields.imageAlt) || mediaAltText(media);
 const caption = typeof block.fields.caption === "string" ? block.fields.caption.trim() : "";
 ---
@@ -17,7 +18,7 @@ const caption = typeof block.fields.caption === "string" ? block.fields.caption.
 {src && (
   <section class="image-block">
     <figure>
-      <img src={src} alt={imageAlt} width={dimensions?.width ?? 1200} height={dimensions?.height ?? 900} loading="lazy" decoding="async" />
+      <img class:list={[boundHeight && "image-block__bounded"]} src={src} alt={imageAlt} width={dimensions?.width ?? 1200} height={dimensions?.height ?? 900} loading="lazy" decoding="async" />
       {caption && <figcaption>{caption}</figcaption>}
     </figure>
   </section>
@@ -25,20 +26,23 @@ const caption = typeof block.fields.caption === "string" ? block.fields.caption.
 
 <style>
   .image-block {
-    padding: clamp(2rem, 5vw, 4rem) max(1.5rem, calc((100vw - 74rem) / 2));
+    padding: clamp(2rem, 5vw, 4rem) var(--ui-container-inset);
   }
 
   figure {
-    max-width: 74rem;
-    margin: 0 auto;
+    margin: 0;
   }
 
   img {
     display: block;
     width: 100%;
-    max-height: 68vh;
+    height: auto;
     object-fit: contain;
     background: var(--color-line);
+  }
+
+  .image-block__bounded {
+    max-height: 68vh;
   }
 
   figcaption {
