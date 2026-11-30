@@ -1,0 +1,45 @@
+---
+import { openTableReservationUrl } from "../../lib/open-table";
+import type { HeadlessBlock } from "../../lib/backstage/content";
+
+interface Props {
+  block: HeadlessBlock;
+  isPrimary: boolean;
+}
+
+const { block, isPrimary } = Astro.props;
+const heading = typeof block.fields.heading === "string" && block.fields.heading.trim() || "Reservations";
+const src = openTableReservationUrl(block.fields.rid, true);
+const bookingUrl = openTableReservationUrl(block.fields.rid, false);
+if (!src || !bookingUrl) throw new Error(`OpenTable Reservations block "${block.id}" requires a numeric restaurant ID.`);
+const Heading = isPrimary ? "h1" : "h2";
+---
+
+<section class="reservations content-section">
+  <div class="content-section__inner">
+    <Heading>{heading}</Heading>
+    <iframe src={src} title="OpenTable reservation widget" loading="lazy"></iframe>
+    <a href={bookingUrl} target="_blank" rel="noopener noreferrer">Open reservations on OpenTable <span class="sr-only">(opens in a new tab)</span></a>
+  </div>
+</section>
+
+<style>
+  .reservations {
+    text-align: center;
+  }
+
+  .reservations iframe {
+    display: block;
+    width: min(100%, 31rem);
+    height: 24rem;
+    margin-inline: auto;
+    border: 0;
+  }
+
+  .reservations a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    text-underline-offset: 0.2em;
+  }
+</style>

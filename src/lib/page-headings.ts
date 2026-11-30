@@ -34,6 +34,7 @@ const headingText = (block: HeadlessBlock): string => {
   if (block.type === "upcoming-events") return text(block.fields.title);
   if (block.type === "contact-form") return text(block.fields.heading) || text(block.form?.title);
   if (block.type === "press-archive") return text(block.fields.heading) || "Press";
+  if (block.type === "open-table-reservations") return text(block.fields.heading) || "Reservations";
 
   return [
     "hero",

@@ -11,9 +11,11 @@ import { build } from "astro";
 import { loadBlockManifests } from "../src/lib/backstage/block-manifests";
 import { buildLegacyFormPlan } from "../src/lib/backstage/legacy-form-plan";
 import { buildLegacyMigrationPlan } from "../src/lib/backstage/legacy-migration-plan";
+import { openTableReservationUrl } from "../src/lib/open-table";
 import locationsManifest from "../src/blocks/locations/manifest.json";
 import newsletterManifest from "../src/blocks/newsletter-signup/manifest.json";
 import archiveManifest from "../src/blocks/press-archive/manifest.json";
+import openTableManifest from "../src/blocks/open-table-reservations/manifest.json";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const { parseDocument, DomUtils } = createRequire(import.meta.resolve("sanitize-html"))("htmlparser2");
@@ -1119,6 +1121,91 @@ test("legacy and Headless API builds render authored publisher archives without 
       assert.doesNotMatch(html, /Future draft|Unexpected payload/);
     }
     assert.equal(articleRequests, 2, "read the one account press collection once in each build");
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const [name, value] of previousEnv) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+    await rm(output, { recursive: true, force: true });
+  }
+});
+
+test("OpenTable renders safe provider URLs in Headless and Legacy Preview without build-time provider calls", async () => {
+  const output = await mkdtemp(path.join(os.tmpdir(), "starter-open-table-"));
+  const originalFetch = globalThis.fetch;
+  const env = {
+    NODE_ENV: "production",
+    BACKSTAGE_SOURCE: "api",
+    BACKSTAGE_PAGE_MODE: "legacy-preview",
+    BACKSTAGE_API_KEY: "test-api-key",
+    BACKSTAGE_ACCOUNT_ID: "test-account-id",
+    BACKSTAGE_API_URL: "https://opentable-backstage.test/api",
+    SITE_URL: "https://restaurant.example.test",
+    SITE_INDEXABLE: "false",
+  };
+  const previousEnv = new Map(Object.keys(env).map((name) => [name, process.env[name]]));
+  Object.assign(process.env, env);
+  let providerRequests = 0;
+
+  globalThis.fetch = (async (input: RequestInfo | URL, options: RequestInit = {}) => {
+    assert.equal(options.method ?? "GET", "GET", "reservation builds must never write");
+    const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
+    if (url.hostname === "www.opentable.com") {
+      providerRequests++;
+      throw new Error("OpenTable must not be contacted during a static build");
+    }
+    assert.equal(url.hostname, "opentable-backstage.test");
+    const requested = url.pathname.replace(/^\/api/, "");
+    if (requested === "/routes/resolve") {
+      const pathname = url.searchParams.get("path");
+      assert.ok(pathname === "/" || pathname === "/reservations/");
+      const id = pathname === "/" ? "home" : "reservations";
+      return Response.json({ type: "page", data: { id }, meta: { id, type: "page", path: pathname } });
+    }
+
+    const data = <T,>(value: T) => ({ data: value });
+    const legacy = process.env.BACKSTAGE_PAGE_MODE === "legacy-preview";
+    const responses: Record<string, unknown> = {
+      "/websites": data([{ id: "website-1", app_name: "OpenTable Cafe" }]),
+      "/websites/website-1/routes": ["/", "/reservations"],
+      "/pages": data([
+        { id: "home", title: "Home", slug: "home", pathname: "/", is_home: true, blocks: [] },
+        {
+          id: "reservations", title: "Reservations", slug: "reservations", pathname: "/reservations", is_home: false,
+          blocks: legacy
+            ? [{ id: "legacy-widget", block: "opentable-widget", data: { rid: "12345", src: "https://evil.test/script.js" } }]
+            : [{ id: "headless-widget", type: "open-table-reservations", fields: { rid: "12345" } }],
+        },
+      ]),
+      "/navigations": data([]),
+      "/locations": data([]),
+      "/alerts": data([]),
+      "/redirects": data([]),
+      "/modules": data([{ key: "cms.custom_blocks", enabled: true }]),
+      "/blocks": data([openTableManifest]),
+    };
+    assert.ok(Object.hasOwn(responses, requested), `Unexpected mock request: ${requested}`);
+    return Response.json(responses[requested]);
+  }) as typeof globalThis.fetch;
+
+  try {
+    for (const mode of ["legacy-preview", "headless"] as const) {
+      process.env.BACKSTAGE_PAGE_MODE = mode;
+      const outDir = path.join(output, mode);
+      await build({ root, outDir, logLevel: "silent" });
+      const html = await readFile(path.join(outDir, "reservations", "index.html"), "utf8");
+      const document = parseDocument(html);
+      const frame = footerElements(document, "iframe").find((candidate) => candidate.attribs?.title === "OpenTable reservation widget");
+      const fallback = footerElements(document, "a").find((candidate) => candidate.attribs?.href === openTableReservationUrl("12345", false));
+      assert.ok(frame, `${mode} should render the OpenTable frame`);
+      assert.ok(fallback, `${mode} should render the external OpenTable fallback`);
+      assert.equal(frame.attribs?.src, openTableReservationUrl("12345", true));
+      assert.equal([...html.matchAll(/<h1\b/g)].length, 1, `${mode} should render one primary heading`);
+      assert.match(html, /<h1\b[^>]*>Reservations<\/h1>/);
+      assert.doesNotMatch(html, /evil\.test|script\.js/);
+    }
+    assert.equal(providerRequests, 0);
   } finally {
     globalThis.fetch = originalFetch;
     for (const [name, value] of previousEnv) {
