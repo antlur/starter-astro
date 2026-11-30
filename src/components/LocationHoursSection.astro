@@ -4,6 +4,7 @@ import { phoneLabel } from "../lib/phone-label";
 import type { SiteLocation } from "../lib/backstage/locations";
 import { analyticsLink } from "../lib/analytics";
 import { sanitizeRichText } from "../lib/sanitize-rich-text";
+import { locationFragment } from "../lib/page-fragments";
 import LocationSchedule from "./LocationSchedule.astro";
 
 interface Props {
@@ -13,7 +14,7 @@ interface Props {
 const { locations } = Astro.props;
 ---
 
-<section class="location-hours" aria-labelledby="location-hours-title">
+<section id={locationFragment} class="location-hours" aria-labelledby="location-hours-title">
   <div class="location-hours__inner">
     <header class="location-hours__intro">
       <p>Find us</p>

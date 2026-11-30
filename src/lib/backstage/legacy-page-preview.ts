@@ -1,4 +1,5 @@
 import { mediaAltText, safeImageUrl, safeVideoUrl } from "../safe-url";
+import { sharedPageFragments } from "../page-fragments";
 
 type RecordValue = Record<string, unknown>;
 
@@ -36,7 +37,7 @@ const mediaKey = (value: unknown): string | null => {
 const isEnabled = (value: unknown): boolean =>
   value === true || value === 1 || value === "1" || value === "true";
 
-const reservedLegacyAnchorIds = new Set(["main-content", "site-primary-navigation"]);
+const reservedLegacyAnchorIds = new Set<string>(sharedPageFragments);
 
 const mapLegacyBlock = (
   value: unknown,

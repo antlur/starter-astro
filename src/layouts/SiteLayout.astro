@@ -13,6 +13,7 @@ import { getHomePage, getSiteContent } from "../lib/backstage/content";
 import { isPublicLocation, locationSchemaUrl, locationStructuredData } from "../lib/backstage/locations";
 import { resolveSeoMetadata } from "../lib/seo-metadata";
 import { phoneLabel } from "../lib/phone-label";
+import { locationFragment } from "../lib/page-fragments";
 import { safeImageUrl } from "../lib/safe-url";
 import { analyticsLink, googleAnalyticsId } from "../lib/analytics";
 import type { HeadlessPage, HeadlessWebsite, SiteNavigationItem } from "../lib/backstage/content";
@@ -192,6 +193,7 @@ const homepageRestaurant = homepageLocation && locationStructuredData(homepageLo
     <footer class="site-footer">
       {showLocationHoursFooter && (
         <LocationDirectoryPage
+          id={locationFragment}
           locations={footerLocations}
           section={{ heading: "Location & Hours", intro: "", layout: "visit-panel", isPrimary: false, condensed: footerLocations.length > 1 }}
         />

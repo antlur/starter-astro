@@ -4,6 +4,7 @@ import { resolveReviews } from "../blocks/reviews/reviews";
 import PageLayoutRenderer from "./PageLayoutRenderer.astro";
 import type { HeadlessPage } from "../lib/backstage/content";
 import { primaryHeadingIndex } from "../lib/page-headings";
+import { menuCategoryFragments, sharedPageFragments } from "../lib/page-fragments";
 import { isPublicLocation } from "../lib/backstage/locations";
 import { getSiteBuild } from "../site/build";
 
@@ -16,13 +17,20 @@ const hasLocations = page.blocks.some(({ type }) => type === "locations")
   && (await getSiteBuild()).routePlan.locationRoutes.some(({ location }) => isPublicLocation(location));
 const demoReviews = page.blocks.some(({ type }) => type === "reviews") ? (await getSiteBuild()).demoReviews : [];
 const primaryBlockIndex = primaryHeadingIndex(page.blocks, hasLocations, (block) => resolveReviews(demoReviews, block.fields.quotes).length > 0);
+const pageFragments = new Set<string>(sharedPageFragments);
+for (const block of page.blocks) {
+  if (block.type === "contact-form" && typeof block.fields.html_id === "string") pageFragments.add(block.fields.html_id);
+}
+const menuFragments = page.blocks.map((block) => block.type === "menu" && block.menu
+  ? menuCategoryFragments(block.menu.categories.map(({ title }) => title), pageFragments)
+  : undefined);
 ---
 
 <PageLayoutRenderer page={page}>
   {primaryBlockIndex === -1 && page.blocks.length > 0 && <h1 class="visually-hidden">{page.title}</h1>}
   {page.blocks.length === 0 && <h1 class="page-title">{page.title}</h1>}
   {page.blocks.map((block, index) => (
-    <BlockRenderer block={block} isPrimary={index === primaryBlockIndex} />
+    <BlockRenderer block={block} isPrimary={index === primaryBlockIndex} menuCategoryIds={menuFragments[index]} />
   ))}
 </PageLayoutRenderer>
 

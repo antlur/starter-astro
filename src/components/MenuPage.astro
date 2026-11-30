@@ -1,6 +1,7 @@
 ---
 import { sanitizeRichText } from "../lib/sanitize-rich-text";
 import { formatMenuPrice, menuItemPricing, type SiteMenu } from "../lib/backstage/menus";
+import { menuCategoryFragments } from "../lib/page-fragments";
 import { safeLinkUrl } from "../lib/safe-url";
 import { menuStructuredData } from "../lib/structured-data";
 import { uniqueMenuRoutes } from "../site/menu-routes";
@@ -11,24 +12,22 @@ interface Props {
   menuRoutes: Array<{ path: string; label: string; menu: SiteMenu }>;
   menuDirectoryPath?: string;
   isEmbedded?: boolean;
+  menuCategoryIds?: string[];
 }
 
-const { menu, menuRoutes, menuDirectoryPath, isEmbedded = false } = Astro.props;
+const { menu, menuRoutes, menuDirectoryPath, isEmbedded = false, menuCategoryIds } = Astro.props;
 const pdfUrl = safeLinkUrl(menu.pdfUrl);
-const categoryAnchors = menu.categories.map((category, index) => ({
-  id: `menu-category-${menu.id}-${index}`,
-  title: category.title,
-}));
+const categoryIds = menuCategoryIds ?? menuCategoryFragments(menu.categories.map(({ title }) => title));
 const visibleMenuRoutes = uniqueMenuRoutes(menuRoutes, Astro.url.pathname);
 ---
 
 {!isEmbedded && <JsonLd value={menuStructuredData(menu, Astro.site && new URL(Astro.url.pathname, Astro.site).href)} />}
 
-<section class:list={["menu-page", isEmbedded && "menu-page--embedded"]} aria-labelledby={`menu-title-${menu.id}`}>
+<section class:list={["menu-page", isEmbedded && "menu-page--embedded"]} aria-label={menu.title}>
   <header class="menu-page__header">
     {isEmbedded
-      ? <h2 class="menu-page__title" id={`menu-title-${menu.id}`}>{menu.title}</h2>
-      : <h1 class="menu-page__title" id={`menu-title-${menu.id}`}>{menu.title}</h1>}
+      ? <h2 class="menu-page__title">{menu.title}</h2>
+      : <h1 class="menu-page__title">{menu.title}</h1>}
     {menu.subtitle && <p class="menu-page__subtitle">{menu.subtitle}</p>}
     {menuDirectoryPath && <a class="menu-page__location-link" href={menuDirectoryPath}>Menus by location</a>}
     {pdfUrl && <a class="menu-page__download" href={pdfUrl} target="_blank" rel="noopener noreferrer">Download Menu</a>}
@@ -42,19 +41,19 @@ const visibleMenuRoutes = uniqueMenuRoutes(menuRoutes, Astro.url.pathname);
     </nav>
   )}
 
-  {categoryAnchors.length > 1 && (
+  {categoryIds.length > 1 && (
     <nav class="menu-page__category-nav" aria-label="Menu categories" data-menu-category-nav>
-      {categoryAnchors.map((category) => <a href={`#${category.id}`}>{category.title}</a>)}
+      {menu.categories.map((category, index) => <a href={`#${encodeURIComponent(categoryIds[index])}`}>{category.title}</a>)}
     </nav>
   )}
 
   <div class="menu-page__categories">
     {menu.categories.map((category, index) => (
-      <section class="menu-category" id={categoryAnchors[index].id} aria-labelledby={`${categoryAnchors[index].id}-title`} style={`--category-columns: ${category.columns ?? 2}`}>
+      <section class="menu-category" id={categoryIds[index]} aria-label={category.title} style={`--category-columns: ${category.columns ?? 2}`}>
         <header class="menu-category__header">
           {isEmbedded
-            ? <h3 class="menu-category__title" id={`${categoryAnchors[index].id}-title`}>{category.title}</h3>
-            : <h2 class="menu-category__title" id={`${categoryAnchors[index].id}-title`}>{category.title}</h2>}
+            ? <h3 class="menu-category__title">{category.title}</h3>
+            : <h2 class="menu-category__title">{category.title}</h2>}
           {category.subtitle && <p class="menu-category__subtitle">{category.subtitle}</p>}
           {category.serves && <p class="menu-category__serves">Serves {category.serves}</p>}
           {category.description && <div class="menu-category__description" set:html={sanitizeRichText(category.description)} />}

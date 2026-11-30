@@ -5,9 +5,10 @@ import type { HeadlessBlock } from "../../lib/backstage/content";
 interface Props {
   block: HeadlessBlock;
   isPrimary: boolean;
+  menuCategoryIds?: string[];
 }
 
-const { block } = Astro.props;
+const { block, menuCategoryIds } = Astro.props;
 ---
 
-{block.menu && <MenuPage menu={block.menu} menuRoutes={[]} isEmbedded />}
+{block.menu && <MenuPage menu={block.menu} menuRoutes={[]} menuCategoryIds={menuCategoryIds} isEmbedded />}

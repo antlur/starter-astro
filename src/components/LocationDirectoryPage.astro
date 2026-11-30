@@ -10,13 +10,14 @@ import { locationServiceLinks, locationServices, type LocationChoice } from "../
 import { menusForLocation, type SiteMenuRoute } from "../site/menu-routes";
 
 interface Props {
+  id?: string;
   locations: Array<{ path: string; location: SiteLocation }>;
   purpose?: LocationChoice;
   menuRoutes?: SiteMenuRoute[];
   section?: { heading: string; intro: string; layout: "compact" | "photo-grid" | "visit-panel"; isPrimary: boolean; condensed?: boolean };
 }
 
-const { locations, purpose, menuRoutes = [], section } = Astro.props;
+const { id, locations, purpose, menuRoutes = [], section } = Astro.props;
 const visitPanel = section?.layout === "visit-panel";
 const condensedVisit = visitPanel && section?.condensed;
 const detailedVisit = visitPanel && !condensedVisit;
@@ -36,6 +37,7 @@ const LocationHeading = section && !section.isPrimary ? "h3" : "h2";
 ---
 
 <section
+  id={id}
   class:list={["location-directory", purpose === "menu" && "location-directory--menu", section && `location-directory--${section.layout}`, condensedVisit && "location-directory--visit-summary"]}
   aria-labelledby={section ? undefined : "location-directory-title"}
   aria-label={section ? title : undefined}
