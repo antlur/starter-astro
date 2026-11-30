@@ -278,6 +278,47 @@ export const fixtureSiteContent: SiteContent = {
           },
         },
         {
+          id: "fixture-qa-photo-viewer-gallery",
+          type: "image-gallery",
+          fields: {
+            heading: "Photo viewer gallery fixture",
+            columns: "2",
+            photo_view: "lightbox",
+            images: [
+              { image: "/favicon.svg", imageAlt: "Cafe mark in the first photo", caption: "First photo" },
+              { image: "/favicon.svg", imageAlt: "Cafe mark in the second photo", caption: "Second photo" },
+            ],
+          },
+        },
+        {
+          id: "fixture-qa-single-photo-viewer-gallery",
+          type: "image-gallery",
+          fields: {
+            heading: "Single photo viewer fixture",
+            photo_view: "lightbox",
+            images: [
+              { image: "/favicon.svg", imageAlt: "Cafe mark in the single photo", caption: "One photo" },
+            ],
+          },
+        },
+        {
+          id: "fixture-qa-static-gallery-default",
+          type: "image-gallery",
+          fields: {
+            heading: "Static gallery default fixture",
+            images: [{ image: "/favicon.svg", imageAlt: "Cafe mark in the default gallery", caption: "Static default" }],
+          },
+        },
+        {
+          id: "fixture-qa-static-gallery-empty-mode",
+          type: "image-gallery",
+          fields: {
+            heading: "Empty photo view static fixture",
+            photo_view: "",
+            images: [{ image: "/favicon.svg", imageAlt: "Cafe mark in the empty-mode gallery", caption: "Empty mode" }],
+          },
+        },
+        {
           id: "fixture-qa-hero-without-photo",
           type: "hero",
           fields: { variant: "full-bleed-image", heading: "A hero with no photo yet" },

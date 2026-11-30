@@ -122,6 +122,41 @@ test("Astro renders editorial fixtures accessibly and shares sanitized rich-text
     assert.match(html, /<blockquote\b[^>]*><p\b[^>]*>[^<]*&lt;b&gt;Quote fixture as plain text\.&lt;\/b&gt;/);
     assert.match(html, /href="\/menu\/"[^>]*>Explore the menu<\/a>/);
 
+    const renderedGallerySections = footerElements(parseDocument(html), "section");
+    const galleryByName = (name: string): HtmlNode => {
+      const gallery = renderedGallerySections.find((section) => section.attribs?.["aria-label"] === name);
+      assert.ok(gallery, `Expected rendered gallery "${name}".`);
+      return gallery;
+    };
+    for (const [name, imageCount] of [
+      ["Photo viewer gallery fixture", 2],
+      ["Single photo viewer fixture", 1],
+    ] as const) {
+      const gallery = galleryByName(name);
+      assert.ok(Object.hasOwn(gallery.attribs ?? {}, "data-gallery-lightbox"));
+      const [dialog] = footerElements(gallery, "dialog");
+      assert.ok(dialog, `Expected a native photo viewer dialog in "${name}".`);
+      assert.ok(dialog.attribs?.["aria-label"], "The native dialog should have an accessible name.");
+      const photos = footerElements(gallery, "a")
+        .filter((anchor) => Object.hasOwn(anchor.attribs ?? {}, "data-gallery-photo"));
+      assert.equal(photos.length, imageCount);
+      for (const [index, photo] of photos.entries()) {
+        const [thumbnail] = footerElements(photo, "img");
+        assert.ok(thumbnail, "Each fallback photo anchor should contain its thumbnail.");
+        assert.equal(photo.attribs?.href, "/favicon.svg", "The anchor should link directly to a safe local image.");
+        assert.equal(thumbnail.attribs?.src, photo.attribs?.href);
+        assert.ok(thumbnail.attribs?.alt, "Each thumbnail should have meaningful alternative text.");
+        assert.ok(photo.attribs?.["aria-label"], `Photo ${index + 1} should have an accessible link name.`);
+      }
+    }
+    for (const name of ["Static gallery default fixture", "Empty photo view static fixture"]) {
+      const gallery = galleryByName(name);
+      assert.equal(Object.hasOwn(gallery.attribs ?? {}, "data-gallery-lightbox"), false);
+      assert.equal(footerElements(gallery, "dialog").length, 0);
+      assert.equal(footerElements(gallery, "a").filter((anchor) =>
+        Object.hasOwn(anchor.attribs ?? {}, "data-gallery-photo")).length, 0);
+    }
+
     const motionButton = firstTag(html, /<button\b[^>]*data-video-hero-toggle[^>]*>/, "video motion control");
     assert.match(motionButton, attributePattern("aria-label", "Play background video"));
     assert.match(motionButton, attributePattern("aria-pressed", "false"));
