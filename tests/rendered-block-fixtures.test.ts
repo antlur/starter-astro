@@ -1206,7 +1206,7 @@ const footerText = (node: HtmlNode): string => DomUtils.textContent(node).replac
 const menuLinks = (node: HtmlNode): HtmlNode[] => footerElements(node, "a")
   .filter((link) => /\/menu(?:\/|$)/.test(link.attribs?.href ?? ""));
 
-const buildLocationFooterFixture = async (fixture: string | undefined, profile = "") => {
+const buildLocationFooterFixture = async (fixture: string | undefined, profile = "", promotions?: readonly unknown[]) => {
   const outputDirectory = await mkdtemp(path.join(os.tmpdir(), "starter-astro-location-footer-"));
   process.env.NODE_ENV = "production";
   process.env.BACKSTAGE_SOURCE = "fixture";
@@ -1216,7 +1216,18 @@ const buildLocationFooterFixture = async (fixture: string | undefined, profile =
   process.env.SITE_INDEXABLE = "false";
   process.env.SITE_URL = "https://starter.example";
 
-  await build({ root, outDir: outputDirectory, logLevel: "silent" });
+  await build({
+    root, outDir: outputDirectory, logLevel: "silent",
+    vite: promotions ? { plugins: [{
+      name: "test-footer-promotions",
+      enforce: "pre",
+      transform(_source, id) {
+        if (id === path.join(root, "src/site/footer-promotions.ts")) {
+          return `export const footerPromotions = ${JSON.stringify(promotions)};`;
+        }
+      },
+    }] } : undefined,
+  });
 
   return {
     read: async (relativePath: string) => parseDocument(await readFile(path.join(outputDirectory, relativePath), "utf8")),
@@ -1224,6 +1235,55 @@ const buildLocationFooterFixture = async (fixture: string | undefined, profile =
     cleanup: () => rm(outputDirectory, { recursive: true, force: true }),
   };
 };
+
+test("configured footer promotions preserve both external actions after visit details across CMS pages", async () => {
+  const envKeys = ["NODE_ENV", "BACKSTAGE_SOURCE", "BACKSTAGE_FIXTURE", "BACKSTAGE_SITE_PROFILE", "SITE_INDEXABLE", "SITE_URL"] as const;
+  const previousEnv = new Map(envKeys.map((key) => [key, process.env[key]]));
+  const rewards = "https://loyalty.example.test/signup?location=one&campaign=legacy";
+  const newsletter = "https://newsletter.example.test/existing-list";
+  const promotions = [
+    { heading: "Join the rewards program", body: "<p>Earn <strong>points</strong>.</p><script>unsafeFooter()</script>", action: { label: "Sign up", href: rewards } },
+    { heading: "Stay in touch", body: "<p>Get event news.</p>", action: { label: "Join the email list", href: newsletter } },
+    { heading: "Before visiting", placement: "before-location-hours", action: { label: "Learn more", href: "https://info.example.test/before-visiting" } },
+    ...["//other.example.test/signup", "https:///other.example.test", "https://user@other.example.test/signup", "javascript:void(0)", "http://other.example.test/signup"].map((href) =>
+      ({ heading: "Unapproved promotion", action: { label: "Unapproved promotion", href } })),
+  ];
+  let fixture: Awaited<ReturnType<typeof buildLocationFooterFixture>> | undefined;
+  try {
+    fixture = await buildLocationFooterFixture("location-footer-show", "restaurant", promotions);
+    for (const file of ["index.html", "about/index.html"]) {
+      const html: string = await fixture.readHtml(file);
+      assert.match(html, /<meta name="robots" content="noindex,nofollow"/);
+      assert.doesNotMatch(html, /unsafeFooter|Unapproved promotion/);
+      const page: HtmlNode = parseDocument(html);
+      assert.equal(footerElements(page, "h1").length, 1);
+      const footer = footerElements(page, "footer")[0];
+      const [before, ...panels] = footerWithClass(footerElements(footer, "section"), "call-to-action");
+      assert.deepEqual([before, ...panels].map((panel) => footerText(footerElements(panel, "h2")[0])), ["Before visiting", "Join the rewards program", "Stay in touch"]);
+      assert.equal(footerText(footerElements(panels[0], "strong")[0]), "points");
+      for (const [index, href, label] of [[0, rewards, "Sign up"], [1, newsletter, "Join the email list"]] as const) {
+        const [action] = footerElements(panels[index], "a");
+        assert.equal(action.attribs?.href, href);
+        assert.equal(action.attribs?.target, "_blank");
+        assert.equal(action.attribs?.rel, "noopener noreferrer");
+        assert.equal(footerText(action), `${label} (opens in a new tab)`);
+      }
+      const children = footer.children ?? [];
+      const locationIndex = children.findIndex(({ attribs }) => attribs?.id === "location");
+      const baseIndex = children.findIndex((node) => footerClasses(node).includes("site-footer__base"));
+      assert.ok(children.indexOf(before) >= 0 && children.indexOf(before) < locationIndex);
+      assert.ok(locationIndex < children.indexOf(panels[0]));
+      assert.ok(children.indexOf(panels[1]) < baseIndex);
+      assert.deepEqual(footerElements(footer, "form"), []);
+      assert.deepEqual(footerElements(footer, "script"), []);
+    }
+    const notFound = await fixture.read("404.html");
+    assert.equal(footerWithClass(footerElements(footerElements(notFound, "footer")[0], "section"), "call-to-action").length, 0);
+  } finally {
+    await fixture?.cleanup();
+    for (const [key, value] of previousEnv) restoreEnv(key, value);
+  }
+});
 
 test("renders the global Location & Hours policy without duplicating authored or generated location surfaces", async () => {
   const envKeys = ["NODE_ENV", "BACKSTAGE_SOURCE", "BACKSTAGE_FIXTURE", "BACKSTAGE_SITE_PROFILE", "SITE_INDEXABLE", "SITE_URL"] as const;
@@ -1238,6 +1298,7 @@ test("renders the global Location & Hours policy without duplicating authored or
     assert.equal(footerWithClass(footerElements(legacyAbout, "section"), "location-hours").length, 1);
     for (const page of [legacyHome, legacyAbout]) {
       assert.equal(footerElements(page, "section").filter((section) => section.attribs?.id === "location").length, 1);
+      assert.equal(footerWithClass(footerElements(footerElements(page, "footer")[0], "section"), "call-to-action").length, 0);
     }
     await legacy.cleanup();
 

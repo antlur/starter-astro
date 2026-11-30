@@ -6,9 +6,10 @@ import { safeSiteLinkUrl } from "../../lib/safe-url";
 interface Props {
   block: HeadlessBlock;
   isPrimary: boolean;
+  openLinksInNewTab?: boolean;
 }
 
-const { block, isPrimary } = Astro.props;
+const { block, isPrimary, openLinksInNewTab = false } = Astro.props;
 const text = (key: string): string =>
   typeof block.fields[key] === "string" ? (block.fields[key] as string).trim() : "";
 const eyebrow = text("eyebrow");
@@ -43,7 +44,9 @@ const HeadingTag = isPrimary ? "h1" : "h2";
     {actionLinks.length > 0 && (
       <div class="call-to-action__actions">
         {actionLinks.map((action, index) => (
-          <a class:list={["call-to-action__button", index > 0 && "call-to-action__button--secondary"]} href={action.href}>{action.label}</a>
+          <a class:list={["call-to-action__button", index > 0 && "call-to-action__button--secondary"]} href={action.href}
+            target={openLinksInNewTab ? "_blank" : undefined} rel={openLinksInNewTab ? "noopener noreferrer" : undefined}
+          >{action.label}{openLinksInNewTab && <span class="sr-only"> (opens in a new tab)</span>}</a>
         ))}
       </div>
     )}

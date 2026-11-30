@@ -1,6 +1,7 @@
 ---
 import "../styles/global.css";
 import { GAEvents, GALocations } from "@antlur/backstage/constants/google-events";
+import CallToAction from "../blocks/call-to-action/CallToAction.astro";
 import GoogleAnalytics from "../components/GoogleAnalytics.astro";
 import JsonLd from "../components/JsonLd.astro";
 import LocationDirectoryPage from "../components/LocationDirectoryPage.astro";
@@ -14,11 +15,12 @@ import { isPublicLocation, locationSchemaUrl, locationStructuredData } from "../
 import { resolveSeoMetadata } from "../lib/seo-metadata";
 import { phoneLabel } from "../lib/phone-label";
 import { locationFragment } from "../lib/page-fragments";
-import { safeImageUrl } from "../lib/safe-url";
+import { safeImageUrl, safeSiteLinkUrl } from "../lib/safe-url";
 import { analyticsLink, googleAnalyticsId } from "../lib/analytics";
 import type { HeadlessPage, HeadlessWebsite, SiteNavigationItem } from "../lib/backstage/content";
 import type { SiteLocation } from "../lib/backstage/locations";
 import { getSiteBuild } from "../site/build";
+import { footerPromotions } from "../site/footer-promotions";
 import { locationBlockService } from "../site/location-choices";
 import { isRestaurantProfile } from "../site/profile";
 
@@ -106,6 +108,13 @@ const showLegacyLocationHours = site.locationHoursFooter !== "show"
   && (pathname === "/" || !hasDetailedVisitSection)
   && legacyLocationHours;
 const isHome = pathname === "/" && !notFound;
+const promotionBlocks = notFound ? [] : footerPromotions.flatMap(({ heading, body, action, placement }, index) => {
+  const href = safeSiteLinkUrl(action.href);
+  if (!heading.trim() || !action.label.trim() || !href || /[\s\\]/.test(href) || !/^https:\/\/[^/?#@]+(?=[/?#]|$)/i.test(href)) return [];
+  return [{ placement, block: {
+    id: `footer-promotion-${index}`, type: "call-to-action", fields: { heading, body, actions: [{ label: action.label, href }] },
+  } }];
+});
 const homepageLocation = isHome && isRestaurantProfile() && locations.length === 1
   && (hasLocationsBlock || showLocationHoursFooter || showLegacyLocationHours) ? locations[0] : undefined;
 const fullHomeSchedule = hasDetailedVisitSection || showLocationHoursFooter || showLegacyLocationHours;
@@ -194,6 +203,8 @@ const homepageRestaurant = homepageLocation && locationStructuredData(homepageLo
     </main>
     {pathname !== "/" && showLegacyLocationHours && <LocationHoursSection locations={locations} />}
     <footer class="site-footer">
+      {promotionBlocks.filter(({ placement }) => placement === "before-location-hours")
+        .map(({ block }) => <CallToAction block={block} isPrimary={false} openLinksInNewTab />)}
       {showLocationHoursFooter && (
         <LocationDirectoryPage
           id={locationFragment}
@@ -201,6 +212,8 @@ const homepageRestaurant = homepageLocation && locationStructuredData(homepageLo
           section={{ heading: "Location & Hours", intro: "", layout: "visit-panel", isPrimary: false, condensed: footerLocations.length > 1 }}
         />
       )}
+      {promotionBlocks.filter(({ placement }) => placement !== "before-location-hours")
+        .map(({ block }) => <CallToAction block={block} isPrimary={false} openLinksInNewTab />)}
       <div class="site-footer__base" data-ga-location="footer">
         <div class="site-footer__base-inner">
           <a class="site-footer__brand" href="/" aria-label={site.name + " home"}>
