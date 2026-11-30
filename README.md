@@ -86,7 +86,7 @@ Legacy Preview is not the new-site setup or migration path. Do not use customer 
 
 The preview adapter reads rendered legacy blocks (`block` and `data`), not editable CMS data. It keeps selected menu and form IDs, preserves the order of hero and gallery images, and maps legacy `imageGrid` to an uncropped gallery for promotional graphics. Legacy `gallery` uses the regular Starter gallery without the old lightbox. Unresolved images and unsupported gallery column counts report the page and block instead of dropping content or choosing a different layout. Check the result against the legacy site before planning a cutover: the adapter cannot report content already omitted by the API, and it does not recreate routes implemented only by the old frontend.
 
-This bounded slice also maps legacy `hero-video` blocks when their `media` and optional `poster` arrays resolve to supported assets, and preserves validated `html_id` anchors on legacy `form` and `contactForm` sections; missing, malformed, multiple, duplicate, or reserved values fail with page/block context.
+This bounded slice also maps legacy `hero-video` blocks with exactly one supported `media` asset and an optional single `poster` from their arrays, and preserves validated `html_id` anchors on legacy `form` and `contactForm` sections; missing video, malformed or multiple assets, duplicate anchors, or reserved IDs fail with page/block context.
 
 Menu pages render the full category and placement model, including local menu-item overrides and multiple prices. Press index and detail pages are generated only for paths present in Backstage's public route list; unlisted Press records are excluded from the public output.
 
