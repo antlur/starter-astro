@@ -456,9 +456,11 @@ test("Headless API builds preserve a legacy restaurant's menu, visit, and footer
   const dinnerPdf = "https://cdn.bckstg.app/media/1/dinner.pdf";
   const dinnerSummary = { id: "dinner-id", slug: "dinner", title: "Dinner", published_at: "2026-01-01", pdf_url: dinnerPdf };
   const brunchSummary = { id: "brunch-id", slug: "brunch", title: "Brunch", published_at: "2026-01-01" };
+  const drinksSummary = { id: "drinks-id", slug: "drinks", title: "Drinks", published_at: "2026-01-01" };
   const draftSummary = { id: "draft-id", slug: "draft", title: "Unpublished menu", published_at: null };
   const dinner = { ...dinnerSummary, categories: [{ title: "Tavern pies", items: [{ title: "House tavern pie" }] }] };
   const brunch = { ...brunchSummary, categories: [{ title: "Weekend brunch", items: [{ title: "French toast" }] }] };
+  const drinks = { ...drinksSummary, categories: [{ title: "Bar", items: [{ title: "Ginger fizz" }] }] };
   const cateringPdf = "https://cdn.bckstg.app/media/2/catering.pdf";
   const catering = { id: "catering-id", slug: "catering", title: "Catering", published_at: "2026-01-01", pdf_url: cateringPdf, categories: [] };
   const home = { id: "home", title: "Home", slug: "home", pathname: "/", is_home: true, blocks: [] };
@@ -482,7 +484,7 @@ test("Headless API builds preserve a legacy restaurant's menu, visit, and footer
   const loyaltyUrl = "https://rewards.example.test/tavern";
   const directionsUrl = "https://maps.example.test/tavern";
   const location = {
-    id: "location-id", name: "Tavern", slug: "tavern", status: "open", menus: [dinnerSummary, brunchSummary],
+    id: "location-id", name: "Tavern", slug: "tavern", status: "open", menus: [dinnerSummary, brunchSummary, drinksSummary],
     address: "5 Main Street", city: "Example City", state: "IL", zip: "60173", phone: "847-555-0100",
     map_link: directionsUrl, loyalty_url: loyaltyUrl, ordering_links: [], waitlist_links: [],
     hours: [{ label: "Regular Hours", notes: " Ask inside for parking <validation>. ", days: [
@@ -496,11 +498,12 @@ test("Headless API builds preserve a legacy restaurant's menu, visit, and footer
     ["/accessibility", { type: "page", data: statement, meta: { id: statement.id, type: "page", path: "/accessibility" } }],
     ["/location", { type: "location", data: location, meta: { id: location.id, type: "location", path: "/location" } }],
     ["/menus", {
-      type: "menu", data: [brunchSummary, draftSummary, dinnerSummary],
+      type: "menu", data: [brunchSummary, draftSummary, dinnerSummary, drinksSummary],
       meta: { id: dinner.id, type: "menu", path: "/menus" },
     }],
-    ["/menus/dinner", { type: "menu", data: dinner, meta: { id: dinner.id, type: "menu", path: "/menus/dinner", location } }],
+    ["/menus/dinner", { type: "menu", data: dinner, meta: { id: dinner.id, type: "menu", path: "/menus/dinner" } }],
     ["/menus/brunch", { type: "menu", data: brunch, meta: { id: brunch.id, type: "menu", path: "/menus/brunch" } }],
+    ["/menus/drinks", { type: "menu", data: drinks, meta: { id: drinks.id, type: "menu", path: "/menus/drinks" } }],
     ["/menus/catering", { type: "menu", data: catering, meta: { id: catering.id, type: "menu", path: "/menus/catering" } }],
   ]);
   const navigation = {
@@ -527,7 +530,7 @@ test("Headless API builds preserve a legacy restaurant's menu, visit, and footer
     "/websites": { data: [{
       id: "website-1", app_name: "Tavern Fixture", header_navigation_id: navigation.id, footer_navigation_id: footerNavigation.id,
     }] },
-    "/websites/website-1/routes": [...resolutions.keys(), "/menus/brunch"],
+    "/websites/website-1/routes": [...resolutions.keys(), "/menus/dinner", "/menus/brunch", "/menus/drinks"],
     "/pages": { data: [home, waitlist, statement] },
     "/navigations": { data: [navigation, footerNavigation] },
     "/navigations/navigation-1": { data: navigation },
@@ -553,6 +556,7 @@ test("Headless API builds preserve a legacy restaurant's menu, visit, and footer
     }
     if (key === "/menus") {
       const id = url.searchParams.get("filter[id]");
+      if (!id) return Response.json({ data: [brunchSummary, draftSummary, dinnerSummary, drinksSummary] });
       assert.equal(id, dinner.id);
       assert.equal(url.searchParams.get("include"), "categories.items");
       menuReads.push(id);
@@ -577,6 +581,20 @@ test("Headless API builds preserve a legacy restaurant's menu, visit, and footer
     assert.doesNotMatch(landing, /Unpublished menu/);
     assert.match(await htmlAt("menus/dinner"), /House tavern pie/);
     assert.match(await htmlAt("menus/brunch"), /French toast/);
+    assert.match(await htmlAt("menus/drinks"), /Ginger fizz/);
+    const menuSelectorLinks = (html: string) => {
+      const nav = footerElements(parseDocument(html), "nav").find((element) => element.attribs?.["aria-label"] === "Choose a menu");
+      assert.ok(nav);
+      return footerElements(nav, "a");
+    };
+    const [activeMenu] = menuSelectorLinks(landing).filter((link) => link.attribs?.["aria-current"] === "page");
+    assert.equal(activeMenu?.attribs?.href, "/menus/");
+    for (const detail of ["brunch", "drinks"]) {
+      const selector = menuSelectorLinks(await htmlAt("menus/" + detail));
+      assert.deepEqual(selector.map((link) => link.attribs?.href).sort(), [
+        "/menus/brunch/", "/menus/dinner/", "/menus/drinks/",
+      ]);
+    }
     const cateringHtml = await htmlAt("menus/catering");
     assert.match(cateringHtml, /<h1\b[^>]*>Catering<\/h1>/);
     assert.match(cateringHtml, /<meta name="robots" content="noindex,nofollow"/);
@@ -639,7 +657,7 @@ test("Headless API builds preserve a legacy restaurant's menu, visit, and footer
       assert.equal(signup.attribs?.rel, "noopener noreferrer");
       assert.deepEqual(footerElements(footer, "form"), []);
     }
-    assert.deepEqual((await readdir(path.join(outDir, "menus"))).sort(), ["brunch", "catering", "dinner", "index.html"]);
+    assert.deepEqual((await readdir(path.join(outDir, "menus"))).sort(), ["brunch", "catering", "dinner", "drinks", "index.html"]);
     for (const path of ["menu", "locations", "locations/tavern", "order-online", "reservations"]) {
       await assert.rejects(htmlAt(path), { code: "ENOENT" });
     }

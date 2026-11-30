@@ -156,3 +156,25 @@ test("allows root-level menu switching when the current menu belongs to one loca
     "/menu/dinner/",
   ]);
 });
+
+test("prefers the detail in an unambiguous account-wide menu pair for a location-scoped switcher", () => {
+  const food = normalizeMenu({ id: "food", title: "Food", slug: "food", published_at: "2026-01-01", categories: [] });
+  const drinks = normalizeMenu({ id: "drinks", title: "Drinks", slug: "drinks", published_at: "2026-01-01", categories: [] });
+  const scope = { path: "/location/", locationId: "north", menuIds: [food.id, drinks.id], otherLocationPaths: ["/south/"] };
+  const landing = { path: "/menus/", menu: food, label: "Food" };
+  const detail = { ...landing, path: "/menus/food/" };
+  const current = { path: "/menus/drinks/", menu: drinks, label: "Drinks" };
+  const paths = (routes: typeof landing[], path = current.path) =>
+    menuRoutesForLocation(routes, path, scope).map((route) => route.path);
+
+  assert.deepEqual(paths([landing, detail, current]), [detail.path, current.path]);
+  assert.deepEqual(paths([detail, landing, current]), [detail.path, current.path]);
+  assert.deepEqual(paths([landing, detail, current], landing.path), [landing.path, current.path]);
+  assert.deepEqual(paths([landing, detail, { ...detail, path: "/menu/food/" }, current]), [current.path]);
+  for (const path of ["/alternate/food/", "/menus/special/food/", "/menus/food%2Fspecial/", "/menus/%2e%2e/"]) {
+    assert.deepEqual(paths([landing, { ...detail, path }, current]), [current.path]);
+  }
+  const unpublished = { ...detail, menu: { ...food, isPublished: false } };
+  assert.deepEqual(paths([landing, unpublished, current]), [current.path]);
+  assert.deepEqual(paths([current, { ...detail, path: "/south/food/" }]), [current.path]);
+});

@@ -29,6 +29,13 @@ const pathWithin = (path: string, parentPath: string): boolean => {
   return normalizedPath === normalizedParent || normalizedPath.startsWith(normalizedParent);
 };
 
+function isDirectMenuDetail(path: string, parentPath: string): boolean {
+  const child = normalizeRoutePath(path);
+  const parent = normalizeRoutePath(parentPath);
+  return child.startsWith(parent) && /^[^/]+\/$/.test(child.slice(parent.length))
+    && !/%(?:2f|5c)/i.test(child) && new URL(child, "https://starter.invalid").pathname === child;
+}
+
 export function locationRouteForPath<T extends SiteLocationRoute>(path: string, routes: readonly T[]) {
   return routes.filter((route) => pathWithin(path, route.path))
     .sort((left, right) => right.path.length - left.path.length)[0];
@@ -47,12 +54,9 @@ export function branchMenuLandingTarget(
   // The resolver must agree with the branch's first published route-backed association.
   const first = menuIds.find((id) => branchMenus.some(({ menu }) => menu.id === id));
   if (landing.menu.id !== first) return null;
-  const prefix = normalizeRoutePath(landing.path);
-  const children = branchMenus.filter((route) => {
-    const path = normalizeRoutePath(route.path);
-    return menuIds.includes(route.menu.id) && path.startsWith(prefix) && /^[^/]+\/$/.test(path.slice(prefix.length))
-      && !/%(?:2f|5c)/i.test(path) && new URL(path, "https://starter.invalid").pathname === path;
-  });
+  const children = branchMenus.filter((route) =>
+    menuIds.includes(route.menu.id) && isDirectMenuDetail(route.path, landing.path),
+  );
   if (!children.some(({ menu }) => menu.id !== first)) return null;
   const matches = children.filter(({ menu }) => menu.id === first);
   return matches.length === 1 ? normalizeRoutePath(matches[0].path) : null;
@@ -167,7 +171,13 @@ export const menuRoutesForLocation = (
     if (routesOutsideOtherLocations.length === 1) scopedRoutes.push(routesOutsideOtherLocations[0]);
     else {
       const currentAlias = routesOutsideOtherLocations.find(({ path }) => normalizeRoutePath(path) === normalizeRoutePath(currentPath));
-      if (currentAlias) scopedRoutes.push(currentAlias);
+      // An account-wide landing and its only nested detail are two URLs for one choice.
+      const [first, second] = routesOutsideOtherLocations;
+      const pairedDetail = !currentAlias && routesOutsideOtherLocations.length === 2 && first.menu.isPublished && second.menu.isPublished
+        ? routesOutsideOtherLocations.find(({ path }, index) => isDirectMenuDetail(path, routesOutsideOtherLocations[1 - index].path))
+        : undefined;
+      const selection = currentAlias ?? pairedDetail;
+      if (selection) scopedRoutes.push(selection);
     }
   }
 
