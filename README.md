@@ -48,6 +48,11 @@ Set `SITE_LOCATION_ORDER` to a comma-separated list of Backstage location slugs 
 
 Set `SITE_LOCATION_CARD_SERVICES=waitlist` to show direct waitlist actions on general location cards, including the compact footer. The supported values are `ordering`, `delivery`, `reservation`, and `waitlist` (comma-separated). Only valid selections and links already configured for that branch appear. This never hides a branch or changes dedicated service pages. Leave the setting blank to keep the default actions and compact footer.
 
+Use a public location's **Status Text** in Backstage for a short notice such as
+"Now Open." It appears with that branch in directory, visit, and service
+cards. Leave the field blank to omit the notice; it does not change the
+location's publication, hours or services.
+
 Use the Backstage Locations directory in navigation. With the restaurant profile and multiple routable locations, a generated brand-level `/menu/` opens the location chooser instead of choosing the first branch. Authored pages, application routes, location-owned aliases, and explicit menu links at that path keep their ownership. Existing `/menus-by-location/` links keep working. Add `/order-online/`, `/delivery/`, `/reservations/` or `/waitlist/` to Backstage navigation to link to a Starter chooser: it is built only when it does not replace an existing route and at least one public, routable location has that service. To send visitors straight to a provider for a single-location site, configure that URL in navigation. No provider accounts or API access are needed for these links.
 
 The standard `/contact/` page lists existing location contact options alongside authored blocks. It does not enable or configure forms. Hero and location photos with dimensions from Backstage's public media CDN receive responsive WebP renditions at build time; images from other sources retain their original URLs.

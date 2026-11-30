@@ -72,7 +72,10 @@ const LocationHeading = section && !section.isPrimary ? "h3" : "h2";
         return (
           <article class="location-card">
             <div class="location-card__content">
-              <LocationHeading class="location-card__heading">{!purpose || purpose === "menu" ? location.name : <a href={path}>{location.name}</a>}</LocationHeading>
+              <div>
+                <LocationHeading class="location-card__heading">{!purpose || purpose === "menu" ? location.name : <a href={path}>{location.name}</a>}</LocationHeading>
+                {location.statusText && <p class="location-card__status">{location.statusText}</p>}
+              </div>
               {location.addressLines.length > 0 && (
                 <address>
                   {serviceSection && location.mapUrl ? (
@@ -200,6 +203,16 @@ const LocationHeading = section && !section.isPrimary ? "h3" : "h2";
   .location-card__heading a:focus-visible {
     text-decoration: underline;
     text-underline-offset: 0.18em;
+  }
+
+  .location-card__status {
+    margin: 0.25rem 0 0.65rem;
+    padding-inline-start: 0.5rem;
+    border-inline-start: 2px solid currentColor;
+    font-size: 0.875rem;
+    font-weight: 700;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
   }
 
   address {

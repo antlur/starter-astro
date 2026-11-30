@@ -735,6 +735,7 @@ test("authored service paths show only eligible public branches, with their link
   const reservation = "https://provider.example.test/reservation";
   const waitlist = "https://provider.example.test/waitlist";
   const unavailable = "https://provider.example.test/unlisted";
+  const branchStatus = "Now Open <today>";
   const link = (url: string) => [{ url, service: "Provider" }];
   const branch = (id: string, fields: Record<string, unknown>) => ({
     id, name: id, slug: id.toLowerCase(), status: "open", address: "5 Main Street",
@@ -742,10 +743,10 @@ test("authored service paths show only eligible public branches, with their link
     ...fields,
   });
   const locations = [
-    branch("West", { ordering_links: link(order), reservation_links: link(reservation), waitlist_links: link(waitlist) }),
-    branch("East", { delivery_links: link(delivery), reservation_links: link("javascript:void(0)"), waitlist_links: link("javascript:void(0)") }),
-    branch("Hidden", { is_public: false, ordering_links: link(unavailable) }),
-    branch("Unrouted", { ordering_links: link(unavailable) }),
+    branch("West", { status_text: branchStatus, ordering_links: link(order), reservation_links: link(reservation), waitlist_links: link(waitlist) }),
+    branch("East", { status_text: "   ", delivery_links: link(delivery), reservation_links: link("javascript:void(0)"), waitlist_links: link("javascript:void(0)") }),
+    branch("Hidden", { status_text: "Private status", is_public: false, ordering_links: link(unavailable) }),
+    branch("Unrouted", { status_text: "Unrouted status", ordering_links: link(unavailable) }),
   ];
   const options = [
     { id: "order-online", service: "ordering", heading: "Order lunch", expected: [
@@ -762,7 +763,9 @@ test("authored service paths show only eligible public branches, with their link
     { id: "home", title: "Home", slug: "home", pathname: "/", is_home: true, blocks: [] },
     ...options.map(({ id, service, heading }) => ({
       id, title: heading, slug: id, pathname: `/${id}`, is_home: false,
-      blocks: [{ id: "list", type: "locations", fields: { service, heading, layout: "photo-grid", intro: "<p>Choose your branch.</p>" } }],
+      blocks: [{ id: "list", type: "locations", fields: {
+        service, heading, layout: "photo-grid", intro: "<p>Choose your branch.</p>" + (service === "reservation" ? "<p>Monday-Friday up to 6 guests</p>" : ""),
+      } }],
     })),
   ];
   const routes = [...pages.map((page) => page.pathname), "/locations", "/locations/west", "/locations/east", "/locations/hidden"];
@@ -799,9 +802,18 @@ test("authored service paths show only eligible public branches, with their link
     await build({ root, outDir, logLevel: "silent" });
     const branchHeadings = (doc: Parameters<typeof footerElements>[0]) =>
       footerWithClass([...footerElements(doc, "h2"), ...footerElements(doc, "h3")], "location-card__heading").map(footerText);
+    const assertBranchStatus = (container: HtmlNode) => {
+      const cards = footerWithClass(footerElements(container, "article"), "location-card");
+      for (const card of cards) {
+        const notices = footerWithClass(footerElements(card, "p"), "location-card__status");
+        assert.deepEqual(notices.map(footerText), branchHeadings(card)[0] === "West" ? [branchStatus] : []);
+        assert.equal(footerElements(card, "today").length, 0, "status text must not be interpreted as HTML");
+      }
+    };
     const assertWaitlistCards = (container: Parameters<typeof footerElements>[0]) => {
       const cards = footerWithClass(footerElements(container, "article"), "location-card");
       assert.deepEqual(branchHeadings(container), ["West", "East"]);
+      assertBranchStatus(container);
       const linksByCard = cards.map((card) => footerElements(card, "a"));
       const providerLinks = linksByCard.map((links) =>
         links.filter(({ attribs }) => attribs?.href?.startsWith("https://provider.example.test/")),
@@ -825,8 +837,10 @@ test("authored service paths show only eligible public branches, with their link
       const main = footerElements(doc, "main")[0];
       assert.deepEqual(footerElements(main, "h1").map(DomUtils.textContent), [heading]);
       assert.deepEqual(branchHeadings(main), id === "order-online" ? ["West", "East"] : ["West"]);
+      assertBranchStatus(main);
       assert.match(DomUtils.textContent(main), /Choose your branch/);
       assert.doesNotMatch(DomUtils.textContent(main), /Hidden|Unrouted/);
+      if (id === "reservations") assert.match(DomUtils.textContent(main), /Monday-Friday up to 6 guests/);
       assert.deepEqual(footerElements(main, "form"), []);
       const anchors = footerElements(main, "a").map(({ attribs }) => attribs!);
       const providers = anchors.filter(({ href }) => href.startsWith("https://provider.example.test/"));
