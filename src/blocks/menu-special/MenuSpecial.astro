@@ -1,0 +1,146 @@
+---
+import type { HeadlessBlock } from "../../lib/backstage/content";
+import { sanitizeRichText } from "../../lib/sanitize-rich-text";
+import { mediaAltText, mediaDimensions, safeImageUrl } from "../../lib/safe-url";
+
+interface Props {
+  block: HeadlessBlock;
+  isPrimary?: boolean;
+}
+
+const { block } = Astro.props;
+const title = typeof block.fields.title === "string" ? block.fields.title.trim() : "";
+const descriptionValue = typeof block.fields.description === "string" ? block.fields.description : "";
+const description = descriptionValue.trim() ? sanitizeRichText(descriptionValue) : "";
+const price = typeof block.fields.price === "string" ? block.fields.price : "";
+const image = safeImageUrl(block.fields.image);
+const dimensions = mediaDimensions(block.fields.image) ?? { width: 600, height: 600 };
+const imageAlt = mediaAltText(block.fields.image);
+---
+
+{title && (
+  <article class:list={["menu-special", image && "menu-special--with-image"]}>
+    {image && (
+      <img
+        class="menu-special__image"
+        src={image}
+        alt={imageAlt}
+        width={dimensions.width}
+        height={dimensions.height}
+        loading="lazy"
+        decoding="async"
+      />
+    )}
+    <div class="menu-special__content">
+      <div class="menu-special__heading-row">
+        <h2>{title}</h2>
+        {price.trim() && <p class="menu-special__price">{price}</p>}
+      </div>
+      {description && <div class="menu-special__description" set:html={description} />}
+    </div>
+  </article>
+)}
+
+<style>
+  .menu-special {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+    max-width: var(--ui-container-width);
+    margin-inline: auto;
+    padding: 1rem var(--ui-container-inset);
+    border-bottom: 1px solid var(--theme-color-border);
+    color: var(--theme-color-foreground);
+  }
+
+  .menu-special--with-image {
+    grid-template-columns: 5rem minmax(0, 1fr);
+  }
+
+  .menu-special__image {
+    display: block;
+    width: 5rem;
+    height: 5rem;
+    object-fit: cover;
+  }
+
+  .menu-special__content {
+    min-width: 0;
+  }
+
+  .menu-special__heading-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+  }
+
+  h2 {
+    min-width: 0;
+    margin: 0;
+    font: 600 1.2rem / 1.25 var(--theme-font-heading);
+    overflow-wrap: anywhere;
+  }
+
+  .menu-special__price {
+    flex: 0 1 auto;
+    margin: 0;
+    color: var(--theme-color-foreground);
+    font-family: var(--theme-font-body);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+
+  .menu-special__description {
+    margin-top: 0.3rem;
+    color: var(--theme-color-muted);
+    font-family: var(--theme-font-body);
+    font-size: 0.9375rem;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+  }
+
+  .menu-special__description :global(p) {
+    margin: 0;
+  }
+
+  .menu-special__description :global(p + p),
+  .menu-special__description :global(ul),
+  .menu-special__description :global(ol),
+  .menu-special__description :global(blockquote),
+  .menu-special__description :global(hr) {
+    margin-block: 0.5rem 0;
+  }
+
+  .menu-special__description :global(a) {
+    color: var(--theme-color-action);
+    text-underline-offset: 0.2em;
+  }
+
+  .menu-special__description :global(img) {
+    max-width: 100%;
+    height: auto;
+  }
+
+  @media (max-width: 520px) {
+    .menu-special--with-image {
+      grid-template-columns: 4rem minmax(0, 1fr);
+      gap: 0.75rem;
+    }
+
+    .menu-special__image {
+      width: 4rem;
+      height: 4rem;
+    }
+
+    .menu-special__heading-row {
+      align-items: start;
+    }
+
+    h2 {
+      font-size: 1.05rem;
+    }
+  }
+</style>

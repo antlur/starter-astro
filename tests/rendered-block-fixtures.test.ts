@@ -110,6 +110,10 @@ test("Astro renders editorial fixtures accessibly and shares sanitized rich-text
     assert.match(html, /<h1\b[^>]*>A video hero rendered by Astro<\/h1>/);
     assert.match(html, /<section\b[^>]*class="hero hero--text-only"[^>]*>[\s\S]*?<h2\b[^>]*>A hero with no photo yet<\/h2>/);
     assert.equal([...html.matchAll(/<h1\b/g)].length, 1, "the page should have one primary heading");
+    assert.match(html, /<h2\b[^>]*>Ricotta gnocchi<\/h2>[\s\S]*?>25<\/[^>]+>[\s\S]*?With <em>sage<\/em> and brown butter\.[\s\S]*?<h2\b[^>]*>Grilled trout<\/h2>[\s\S]*?>Market price<\/[^>]+>/);
+    assert.doesNotMatch(html, /unsafeSpecial\(\)/);
+    const specialImage = firstTag(html, /<img\b(?=[^>]*src="https:\/\/images\.example\.test\/trout\.jpg")[^>]*>/, "optional menu special photo");
+    assert.match(specialImage, attributePattern("alt", "Grilled trout with lemon"));
     assert.doesNotMatch(html, /Empty gallery heading must not render|Empty links heading must not render/);
     assert.doesNotMatch(html, /Empty reviews heading must not render|Sample reviews/);
     assert.match(html, /<h2\b[^>]*>Editorial quote fixture<\/h2>/);

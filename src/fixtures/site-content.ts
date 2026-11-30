@@ -283,6 +283,25 @@ export const fixtureSiteContent: SiteContent = {
           fields: { variant: "full-bleed-image", heading: "A hero with no photo yet" },
         },
         {
+          id: "fixture-qa-menu-special-first",
+          type: "menu-special",
+          fields: {
+            title: "Ricotta gnocchi",
+            description: "<p>With <em>sage</em> and brown butter.</p><script>unsafeSpecial()</script>",
+            price: "25",
+          },
+        },
+        {
+          id: "fixture-qa-menu-special-second",
+          type: "menu-special",
+          fields: {
+            title: "Grilled trout",
+            description: "With lemon and charred greens.",
+            price: "Market price",
+            image: { url: "https://images.example.test/trout.jpg", alt: "Grilled trout with lemon" },
+          },
+        },
+        {
           id: "fixture-qa-reviews",
           type: "reviews",
           fields: {

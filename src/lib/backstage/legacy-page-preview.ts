@@ -165,6 +165,12 @@ const mapLegacyBlock = (
       if (!menuId) throw new Error(`${describeBlock} has no selected menu_id.`);
       return { id, type: "menu", fields: { menu_id: menuId } };
     }
+    case "simpleMenuItem":
+    case "nonnopinos:simple_menu_item": {
+      const title = text(data.title).trim();
+      if (!title) throw new Error(`${describeBlock} has no dish title.`);
+      return { id, type: "menu-special", fields: { title, description: text(data.description), price: text(data.price) } };
+    }
     case "media_with_text": {
       const image = imagesFor("media")[0] ?? null;
       return {

@@ -188,6 +188,17 @@ test("keeps a Circle-style promotional grid uncropped and retains its column cou
   });
 });
 
+test("keeps existing nightly specials in page order without adding a currency or requiring a menu", () => {
+  const pages = normalizeLegacyPreviewPages([legacyPage("/weekly-specials", [
+    { id: "first", block: "simpleMenuItem", data: { title: " Ricotta gnocchi ", price: "25", description: "With sage and brown butter" } },
+    { id: "second", block: "nonnopinos:simple_menu_item", data: { title: "Grilled trout", price: "Market price", description: "<p>With <em>lemon</em></p>" } },
+  ])]).map(normalizePage);
+  assert.deepEqual(pages[0].blocks, [
+    { id: "first", type: "menu-special", fields: { title: "Ricotta gnocchi", price: "25", description: "With sage and brown butter" }, variant: null },
+    { id: "second", type: "menu-special", fields: { title: "Grilled trout", price: "Market price", description: "<p>With <em>lemon</em></p>" }, variant: null },
+  ]);
+});
+
 test("reports legacy conversion gaps with page, block, and field context", () => {
   const check = (block: string, data: unknown, message: RegExp) =>
     assert.throws(() => normalizeLegacyPreviewPages([legacyPage("/specials", [{ id: "b1", block, data }])]), message);
@@ -197,6 +208,7 @@ test("reports legacy conversion gaps with page, block, and field context", () =>
   check("hero", { slides: [{ link: "/order" }] }, /\/specials block "hero" \(b1\).*unsupported legacy slides format/);
   check("imageGrid", { max_columns: 6 }, /\/specials block "imageGrid" \(b1\).*max_columns/);
   check("menu", { menu: { id: "ignored" } }, /\/specials block "menu" \(b1\).*menu_id/);
+  check("simpleMenuItem", { price: 21 }, /\/specials block "simpleMenuItem" \(b1\).*no dish title/);
 });
 
 test("fails on unsupported legacy block types instead of silently dropping content", () => {
