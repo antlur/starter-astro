@@ -1,3 +1,4 @@
+import { locationBlockService } from "../site/location-choices";
 import type { HeadlessBlock } from "./backstage/content";
 import { selectFeaturedEvent } from "./backstage/events";
 import { selectFeaturedPress, selectRecentPress } from "./backstage/press";
@@ -83,7 +84,7 @@ export const primaryHeadingIndex = (
   hasReviews: (block: HeadlessBlock) => boolean = () => false,
 ): number =>
   blocks.findIndex((block) => {
-    if (block.type === "locations") return hasLocations;
+    if (block.type === "locations") return hasLocations || Boolean(locationBlockService(block.fields.service));
     if (block.type === "reviews") return hasReviews(block);
     return hasRenderedHeading(block);
   });

@@ -23,10 +23,12 @@ test("uses the first configured block heading when it comes first", () => {
   ]), 0);
 });
 
-test("Locations owns the primary heading only when it can render a public location", () => {
+test("Locations owns the primary heading when it can render public locations or a service state", () => {
   const blocks = [block("locations", {}), block("hero", { heading: "Welcome" })];
   assert.equal(primaryHeadingIndex(blocks, true), 0);
   assert.equal(primaryHeadingIndex(blocks, false), 1);
+  assert.equal(primaryHeadingIndex([block("locations", { service: "waitlist" }), blocks[1]], false), 0);
+  assert.equal(primaryHeadingIndex([block("locations", { service: "all" }), blocks[1]], false), 1);
 });
 
 test("skips an empty Instagram Feed when selecting the primary heading", () => {

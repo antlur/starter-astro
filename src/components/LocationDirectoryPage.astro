@@ -144,7 +144,9 @@ const LocationHeading = section && !section.isPrimary ? "h3" : "h2";
       })}
     </div>
   ) : (
-    <p class="location-directory__empty">Location details are being updated. Please check back soon.</p>
+    <p class="location-directory__empty">{purpose && purpose !== "menu"
+      ? locationServices[purpose].emptyMessage
+      : "Location details are being updated. Please check back soon."}</p>
   )}
 </section>
 
