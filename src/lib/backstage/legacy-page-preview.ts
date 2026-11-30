@@ -48,7 +48,12 @@ interface LegacyBlockContract {
 }
 
 const galleryContract = { target: "image-gallery", fields: ["title", "max_columns", "media_ids"] };
-const formContract = { target: "contact-form", fields: ["title", "subtitle", "form_id", "form", "html_id"] };
+const formContract = {
+  target: "contact-form",
+  fields: ["title", "subtitle", "form_id", "form", "html_id", "stretched"],
+  // Some legacy editors saved the disabled stretch flag; there is no active width mapping.
+  validateFields: { stretched: (value: unknown) => value == null || value === false },
+};
 const specialContract = { target: "menu-special", fields: ["title", "description", "price"] };
 const homeFeatureMedia = ["box_1_image", "box_2_image", "box_3_image"] as const;
 const absentLink = (value: unknown): boolean => value == null || (typeof value === "string" && !value.trim());
@@ -111,6 +116,11 @@ export const mapLegacyEditorialFields = (
       };
     case "textEditor":
       return { body: text(data.content) };
+    case "menu": {
+      const menuId = text(data.menu_id).trim();
+      if (!menuId) throw new Error(`${describeBlock} has no selected menu_id.`);
+      return { menu_id: menuId };
+    }
     case "imageGrid":
     case "gallery": {
       const columns = text(data.max_columns).trim() || "3";
@@ -222,11 +232,6 @@ const mapLegacyBlock = (
           poster,
         },
       };
-    }
-    case "menu": {
-      const menuId = text(data.menu_id).trim();
-      if (!menuId) throw new Error(`${describeBlock} has no selected menu_id.`);
-      return { id, type: target, fields: { menu_id: menuId } };
     }
     case "simpleMenuItem":
     case "nonnopinos:simple_menu_item": {

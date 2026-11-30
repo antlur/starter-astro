@@ -13,10 +13,10 @@ const isMediaId = (value: unknown): value is number | string =>
   typeof value === "number" ? Number.isSafeInteger(value) && value > 0
     : typeof value === "string" && /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value));
 
-const editorialTypes: ReadonlySet<string> = new Set(["hero", "textEditor", "imageGrid", "gallery", "form", "contactForm"]);
+const convertibleTypes: ReadonlySet<string> = new Set(["hero", "textEditor", "imageGrid", "gallery", "form", "contactForm", "menu"]);
 const textFields = ["title", "subtitle", "content", "form_id", "html_id"];
 const widthValues = new Set<unknown>([true, false, 1, 0, "1", "0", "true", "false"]);
-const isFormId = (value: unknown): value is string =>
+const isReferenceId = (value: unknown): value is string =>
   typeof value === "string" && /^[A-Za-z0-9_-]+$/.test(value);
 
 function acceptsTunes(type: string, data: Record<string, unknown>, tunes: unknown): boolean {
@@ -42,7 +42,7 @@ export function buildLegacyMigrationPlan(source: unknown) {
         report.issues.push({ ...context, code, ...(field ? { field } : {}) });
       };
 
-      if (!editorialTypes.has(type)) {
+      if (!convertibleTypes.has(type)) {
         addIssue("unsupported-block");
         return [];
       }
@@ -61,12 +61,13 @@ export function buildLegacyMigrationPlan(source: unknown) {
       }
       const embeddedForm = isRecord(data.form) ? data.form : undefined;
       if (data.form != null && (!embeddedForm || Object.keys(embeddedForm).length !== 1
-        || !isFormId(embeddedForm.id) || (data.form_id && embeddedForm.id !== data.form_id))) {
+        || !isReferenceId(embeddedForm.id) || (data.form_id && embeddedForm.id !== data.form_id))) {
         addIssue("invalid-value", "form");
       }
-      if ((type === "form" || type === "contactForm") && !isFormId(data.form_id || embeddedForm?.id)) {
+      if ((type === "form" || type === "contactForm") && !isReferenceId(data.form_id || embeddedForm?.id)) {
         addIssue("invalid-value", "form_id");
       }
+      if (type === "menu" && !isReferenceId(data.menu_id)) addIssue("invalid-value", "menu_id");
       if (report.issues.length !== issueCount) return [];
 
       const imagesFor = (field: string) => {
