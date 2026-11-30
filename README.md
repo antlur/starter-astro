@@ -135,10 +135,11 @@ The editable plan also maps saved single-item specials to Menu Special, and the 
 
 Multi-image legacy Heroes convert with **Image rotation** set to **Automatic**. Other Headless Heroes remain manual unless you select that option. Sync the current Hero definition on the staging account before applying a converted page. Automatic rotation can be paused, and does not start by default for visitors who prefer reduced motion.
 
-To prepare page updates for a **separate staging account**, first copy the raw pages into the staging website, rebind their media, menu, and form references to owned staged records, then sync the pinned Starter block definitions there. Assemble one private input file:
+To prepare page updates for a **separate staging account**, create empty pages in the Headless target (omit blocks) and sync the pinned Starter block definitions there. Preserve the approved paths, page metadata, and parent relationships when creating those pages. Keep the Legacy compositions in a private export; they are not valid Headless page writes. Assemble one private input file:
 
 - `website`: `{ id, account: { id } }` from the authenticated staging `GET /api/websites/{website}` response.
-- `pages`: the editable page array reread from staging, with its staged page and website IDs.
+- `sourcePages`: the editable page array from the original Legacy website.
+- `pages`: the editable page array reread from the target Headless website. Each source pathname must have an exact, case-sensitive match with no blocks stored. Extra target pages are ignored.
 - `definitions`: the `data` array from the authenticated staging `GET /api/blocks` response.
 - `references`: required when the converted blocks select media, menus, or forms. Use the staged account and website IDs and map each ID in the editable block data to a record reread from that staging site. For example:
 
@@ -170,7 +171,9 @@ umask 077
 npm run --silent legacy:preflight -- --stage-plan /path/to/staging-export.json > /path/to/staged-updates.json
 ```
 
-This file-only command checks the account and website IDs, installed registry identities, and manifest compatibility. It emits one complete `update-page-tool` argument object per nonempty page, with installed definition UUIDs and staged reference IDs. Missing or incompatible references fail the whole plan without a write payload. Pages that were already empty are listed without a write. The tool uses the supplied exports; it does not contact Backstage, establish that two records match in content, or check live state. Re-read each target page immediately before a separately approved staging update: the payload replaces the complete block list, so regenerate it after a concurrent edit. Verify rendered media and menus, form field behavior, and approved delivery separately. Keep these files private. Never use this workflow to switch a live site's renderer in place.
+This file-only command checks the account and website IDs, installed registry identities, and manifest compatibility. It emits one complete `update-page-tool` argument object per nonempty source page, using only the target page ID, installed definition UUIDs and staged reference IDs. It does not change target titles, paths, or other settings. A missing or nonempty target page or an invalid reference fails the whole plan without a write payload. Empty source pages are listed without an update.
+
+Omit `sourcePages` only when an isolated staging copy already contains the raw Legacy blocks. In either case, the tool only reads the supplied exports; it does not contact Backstage or check live state. Re-read each target page immediately before a separately approved staging update: the payload replaces the complete block list, so regenerate it after a concurrent edit. Verify rendered media and menus, form field behavior, and approved delivery separately. Keep these files private. Never use this workflow to switch a live site's renderer in place.
 
 Rehearse legacy forms separately. Capture the public form's visible control metadata without entering or submitting data, then explicitly pair each control with its saved Backstage field ID. The `--form-plan` input contains `formId`, one saved `definition` (for example, the authenticated form-definition response), and an ordered `legacyFields` list. Each legacy item has `fieldId`, `name` (the browser's submission key), `type` (the browser control type), and boolean `required`. Do not include input values, recipients, or credentials. Set `constraints` to the names of any other meaningful attributes, such as `multiple` or `pattern`; those fail planning rather than disappear silently.
 
