@@ -883,6 +883,29 @@ const getBackstageClient = (): BackstageClient => {
   return backstageClient;
 };
 
+export const hydrateLegacyMenuRoute = async (
+  path: string,
+  resolution: unknown,
+  getMenu: (id: string) => Promise<unknown>,
+): Promise<unknown> => {
+  if (!/^\/menus\/?$/.test(path) || !isRecord(resolution) || resolution.type !== "menu"
+    || !isRecord(resolution.meta) || resolution.meta.type !== "menu"
+    || typeof resolution.meta.path !== "string" || !/^\/menus\/?$/.test(resolution.meta.path)
+    || (!Array.isArray(resolution.data) && resolution.data !== null)) return resolution;
+
+  // The legacy /menus resolver returns summaries (or null) while its metadata still identifies the owner.
+  const rawId = resolution.meta.id;
+  const id = typeof rawId === "string" || typeof rawId === "number" ? String(rawId) : "";
+  if (!/^[A-Za-z0-9_-]+$/.test(id)) throw new Error("Backstage did not identify the canonical menu for /menus.");
+
+  const result = await getMenu(id);
+  const menu = Array.isArray(result) ? result.find((item) => isRecord(item) && String(item.id) === id) : result;
+  if (!isRecord(menu) || String(menu.id) !== id || !Array.isArray(menu.categories)) {
+    throw new Error("Backstage did not return the full canonical menu for /menus.");
+  }
+  return { ...resolution, data: menu };
+};
+
 export const resolveBackstageRoute = async (path: string): Promise<unknown> => {
   if (import.meta.env.BACKSTAGE_SOURCE === "fixture") {
     const fixtureName = import.meta.env?.BACKSTAGE_FIXTURE ?? "";
@@ -900,7 +923,8 @@ export const resolveBackstageRoute = async (path: string): Promise<unknown> => {
 
   if (import.meta.env.BACKSTAGE_SOURCE !== "api") throw new Error("Backstage route resolution requires an API or fixture source.");
 
-  return await getBackstageClient().routes.resolve<unknown>(path);
+  const client = getBackstageClient();
+  return hydrateLegacyMenuRoute(path, await client.routes.resolve<unknown>(path), (id) => client.menus.getMenu(id));
 };
 
 export const getSiteContent = (): Promise<SiteContent> => {

@@ -4,9 +4,47 @@ import test from "node:test";
 import { fixtureContent } from "../src/fixtures/content";
 import { fixtureRouteResolutions } from "../src/fixtures/routes";
 import { fixtureSiteContent } from "../src/fixtures/site-content";
-import { loadResolvedMenuMedia } from "../src/lib/backstage/content";
+import { hydrateLegacyMenuRoute, loadResolvedMenuMedia } from "../src/lib/backstage/content";
 import { resolveBlueprintRoutes } from "../src/site/blueprint-routes";
 import { addResolvedModuleContent, assertStaticRoutesEmitted, buildSiteRoutePlan, normalizeRoutePath, pageForCanonicalRoute, reportUnhandledRoutes, resolveCanonicalPageRoutes } from "../src/site/routes";
+
+test("loads only the Backstage-selected menu for the legacy plural collection", async () => {
+  const meta = { id: "dinner", type: "menu", path: "/menus" };
+  const fullMenu = { id: "dinner", title: "Dinner", categories: [] };
+  const calls: string[] = [];
+  const getMenu = async (id: string) => {
+    calls.push(id);
+    return fullMenu;
+  };
+  for (const data of [[{ id: "brunch" }, { id: "dinner" }], null]) {
+    assert.deepEqual(await hydrateLegacyMenuRoute("/menus/", { type: "menu", data, meta }, getMenu), {
+      type: "menu", data: fullMenu, meta,
+    });
+  }
+  await assert.rejects(
+    hydrateLegacyMenuRoute("/menus/", { type: "menu", data: [], meta }, async () => ({ ...fullMenu, id: "brunch" })),
+    /full canonical menu/,
+  );
+  await assert.rejects(
+    hydrateLegacyMenuRoute("/menus/", { type: "menu", data: [], meta }, async () => ({ id: "dinner" })),
+    /full canonical menu/,
+  );
+  await assert.rejects(
+    hydrateLegacyMenuRoute("/menus/", { type: "menu", data: [], meta: { ...meta, id: "../dinner" } }, getMenu),
+    /did not identify the canonical menu/,
+  );
+  const authoredPage = { type: "page", data: [], meta: { ...meta, type: "page", id: "page" } };
+  const fullPluralMenu = { type: "menu", data: fullMenu, meta };
+  const differentPath = { type: "menu", data: [], meta: { ...meta, path: "/somewhere-else" } };
+  const singularMenu = { type: "menu", data: fullMenu, meta: { ...meta, path: "/menu" } };
+  const pluralDetail = { type: "menu", data: fullMenu, meta: { ...meta, path: "/menus/dinner" } };
+  assert.equal(await hydrateLegacyMenuRoute("/menus/", authoredPage, getMenu), authoredPage);
+  assert.equal(await hydrateLegacyMenuRoute("/menus/", fullPluralMenu, getMenu), fullPluralMenu);
+  assert.equal(await hydrateLegacyMenuRoute("/menus/", differentPath, getMenu), differentPath);
+  assert.equal(await hydrateLegacyMenuRoute("/menu/", singularMenu, getMenu), singularMenu);
+  assert.equal(await hydrateLegacyMenuRoute("/menus/dinner/", pluralDetail, getMenu), pluralDetail);
+  assert.deepEqual(calls, ["dinner", "dinner"]);
+});
 
 test("fails indexable builds when later publication filters omit planned menu and location routes", () => {
   const menu = { ...fixtureSiteContent.menus[0], isPublished: false };
