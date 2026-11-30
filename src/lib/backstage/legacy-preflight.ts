@@ -2,7 +2,7 @@ import { isLegacyEnabled, legacyBlockContract } from "./legacy-page-preview";
 
 type RecordValue = Record<string, unknown>;
 type IssueCode = "assigned-layout" | "unsupported-block" | "unmapped-field" | "multiple-media" | "unsupported-configuration"
-  | "invalid-value" | "invalid-anchor";
+  | "invalid-value" | "invalid-anchor" | "invalid-staged-reference";
 
 export interface MappingIssue {
   code: IssueCode;

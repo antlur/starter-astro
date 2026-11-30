@@ -140,13 +140,37 @@ To prepare page updates for a **separate staging account**, first copy the raw p
 - `website`: `{ id, account: { id } }` from the authenticated staging `GET /api/websites/{website}` response.
 - `pages`: the editable page array reread from staging, with its staged page and website IDs.
 - `definitions`: the `data` array from the authenticated staging `GET /api/blocks` response.
+- `references`: required when the converted blocks select media, menus, or forms. Use the staged account and website IDs and map each ID in the editable block data to a record reread from that staging site. For example:
+
+```json
+{
+  "account_id": "00000000-0000-4000-8000-000000000001",
+  "website_id": "00000000-0000-4000-8000-000000000002",
+  "media": { "42": { "id": 420, "mime_type": "image/jpeg" } },
+  "menus": {
+    "old-menu-id": {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "account_id": "00000000-0000-4000-8000-000000000001",
+      "published_at": "2026-01-01T00:00:00Z"
+    }
+  },
+  "forms": {
+    "old-form-id": {
+      "id": "00000000-0000-4000-8000-000000000004",
+      "account_id": "00000000-0000-4000-8000-000000000001"
+    }
+  }
+}
+```
+
+Use only the needed records from authenticated staging media, menu, and MCP form reads. Media reads must be scoped to the selected website; their response does not include the website ID on each item. Keep any already-correct ID by explicitly mapping it to itself. Copy or recreate missing assets, published menus, and form definitions in the isolated stage first. Do not copy form recipients or provider credentials into these exports.
 
 ```bash
 umask 077
 npm run --silent legacy:preflight -- --stage-plan /path/to/staging-export.json > /path/to/staged-updates.json
 ```
 
-This file-only command checks the account and website IDs, installed registry identities, and manifest compatibility. It emits one complete `update-page-tool` argument object per nonempty page, with the installed definition UUID as each block's `type`. Pages that were already empty are listed without a write. The tool does not contact Backstage, copy relationships, verify that references exist, or check live state. Re-read each target page immediately before a separately approved staging update: the payload replaces the complete block list, so regenerate it after a concurrent edit. Keep these files private. Never use this workflow to switch a live site's renderer in place.
+This file-only command checks the account and website IDs, installed registry identities, and manifest compatibility. It emits one complete `update-page-tool` argument object per nonempty page, with installed definition UUIDs and staged reference IDs. Missing or incompatible references fail the whole plan without a write payload. Pages that were already empty are listed without a write. The tool uses the supplied exports; it does not contact Backstage, establish that two records match in content, or check live state. Re-read each target page immediately before a separately approved staging update: the payload replaces the complete block list, so regenerate it after a concurrent edit. Verify rendered media and menus, form field behavior, and approved delivery separately. Keep these files private. Never use this workflow to switch a live site's renderer in place.
 
 Rehearse legacy forms separately. Capture the public form's visible control metadata without entering or submitting data, then explicitly pair each control with its saved Backstage field ID. The `--form-plan` input contains `formId`, one saved `definition` (for example, the authenticated form-definition response), and an ordered `legacyFields` list. Each legacy item has `fieldId`, `name` (the browser's submission key), `type` (the browser control type), and boolean `required`. Do not include input values, recipients, or credentials. Set `constraints` to the names of any other meaningful attributes, such as `multiple` or `pattern`; those fail planning rather than disappear silently.
 
