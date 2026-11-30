@@ -1,8 +1,8 @@
 import { defineConfig } from "astro/config";
-import sitemap from "@astrojs/sitemap";
 import tailwindcss from "@tailwindcss/vite";
 import { loadEnv } from "vite";
 import { publishBackstageRedirects } from "./src/site/publish-redirects.ts";
+import { staticSitemap } from "./src/site/static-sitemap.ts";
 
 const env = loadEnv(process.env.NODE_ENV ?? "development", process.cwd(), "");
 const siteUrl = env.SITE_URL?.trim() || undefined;
@@ -21,7 +21,7 @@ export default defineConfig({
   output: "static",
   trailingSlash: "always",
   integrations: [
-    ...(indexable ? [sitemap({ filter: (url) => !["/404/", "/404.html"].includes(new URL(url).pathname) })] : []),
+    ...(indexable ? [staticSitemap()] : []),
     publishBackstageRedirects(env),
   ],
   image: { remotePatterns: [{ protocol: "https", hostname: "cdn.bckstg.app", pathname: "/media/**" }] },

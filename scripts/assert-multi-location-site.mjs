@@ -153,6 +153,15 @@ for (const branch of branches) {
   const path = branchPath(branch);
   const menus = branch.menus ?? { "all-day": "Charred squash toast" };
   const menuPaths = Object.keys(menus).map((slug) => `${path}menu/${slug}/`);
+  const landing = `${path}menu/`;
+  if (menuPaths.length > 1) {
+    const redirect = parseDocument(readFileSync(outputFile(landing), "utf8"));
+    const refresh = elements(redirect, "meta").find(({ attribs }) => attribs["http-equiv"] === "refresh");
+    assert.equal(refresh?.attribs.content.split(";url=")[1], menuPaths[0], `${landing} must redirect to the first branch menu.`);
+  } else {
+    const { main } = readPage(landing, `All Day \u2014 ${branch.name}`);
+    assert.ok(text(main).includes(menus["all-day"]), `${landing} must render its only menu.`);
+  }
   assert.ok(links(directory).includes(path), `The directory must link to ${path}.`);
   if (process.env.BACKSTAGE_SITE_PROFILE === "restaurant") {
     const locationCard = branchCard(directory, branch);

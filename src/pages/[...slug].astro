@@ -12,7 +12,7 @@ import { resolveBackstageRoute } from "../lib/backstage/content";
 import { isPublicLocation } from "../lib/backstage/locations";
 import { selectMenuForIndex } from "../lib/backstage/menus";
 import { getSiteBuild, resolveGeneratedRouteSeo } from "../site/build";
-import { locationRouteForPath, menuLocationScopeForRoute, menuRoutesForLocation, type SiteMenuRoute } from "../site/menu-routes";
+import { branchMenuLandingTarget, locationRouteForPath, menuLocationScopeForRoute, menuRoutesForLocation, type SiteMenuRoute } from "../site/menu-routes";
 import { locationServices } from "../site/location-choices";
 import { assertStaticRoutesEmitted } from "../site/routes";
 import { isRestaurantProfile } from "../site/profile";
@@ -228,6 +228,7 @@ export const getStaticPaths = async () => {
     const locationDirectoryPath = routePlan.locationIndexPaths[0];
     const generatedLocationPage = "locationRoute" in props || "locationIndexPath" in props || "locationChooser" in props;
     const locationScopedMenu = Boolean(menu && currentLocation);
+    const menuRedirect = menu ? branchMenuLandingTarget(menu, locationRouteForPath(props.pathname, locationRoutes), menuRoutes) : null;
     return {
       params,
       props: {
@@ -235,6 +236,7 @@ export const getStaticPaths = async () => {
         currentLocation,
         generatedLocationPage,
         locationScopedMenu,
+        menuRedirect,
         menuDirectoryPath,
         menuSectionPaths: menu || ("locationChooser" in props && props.locationChooser === "menu") ? menuSectionPaths : [],
         locationDirectoryPath,
@@ -247,6 +249,7 @@ export const getStaticPaths = async () => {
 };
 
 const { page, route, routeSeo, menuRoute, menuRoutes, menuDirectoryPath, menuSectionPaths, eventRoute, eventIndexPath, events, locationRoute, locationIndexPath, locationChooser, locationRoutes, currentLocation, locationDirectoryPath, generatedLocationPage, locationScopedMenu, pressRoute, pressIndexPath, pressReleases, site, pathname, navigation, footerNavigation, routePaths, alerts, locations } = Astro.props;
+if (Astro.props.menuRedirect) return Astro.redirect(Astro.props.menuRedirect, 302);
 const chooserTitle = locationChooser === "menu" ? "Menus by location" : locationChooser ? locationServices[locationChooser].label : null;
 const pageTitle = routeSeo?.title ?? chooserTitle ?? (pressRoute?.kind === "detail"
   ? pressRoute.release.title

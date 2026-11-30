@@ -145,8 +145,10 @@ export const multiLocationRouteResolutions: Record<string, unknown> = Object.fro
   }),
   ...publicLocations.flatMap((location) => {
     const path = `/locations/${location.slug}/`;
+    const first = location.menus[0];
     return [
       resolveRoute(path, "location", location, location.id),
+      resolveRoute(`${path}menu/`, "menu", first, first.id, { location }),
       ...location.menus.map((menu) =>
         resolveRoute(`${path}menu/${menu.slug}/`, "menu", menu, menu.id, { location }),
       ),
