@@ -330,6 +330,8 @@ Netlify Deploy Previews and branch deploys use fixture content and stay noindex.
 
 For a production build, set SITE_URL to the final HTTPS origin and SITE_INDEXABLE=true. This enables canonical and Open Graph URLs, an XML sitemap, and crawlable robots.txt. The build fails if indexing is enabled without an HTTPS URL. Do not enable indexing for preview deployments.
 
+When an old URL must remain a full HTTP 200 page with the same content as another page, declare it in `src/site/application-route-paths.json` and use the existing `SiteLayout` with `canonicalPath="/location/"` (or the actual primary path). The compatibility page keeps its own title and content, links to the primary canonical URL, and stays out of the sitemap. Point directly to a built, indexable, self-canonical page on the same site, and do not add a Backstage redirect for the compatibility URL. Preview builds remain noindex.
+
 ### Redirects
 
 For an existing site migration, keep public URLs unchanged where possible. Add rules under **Redirects** in Backstage for URLs that need to move. Backstage-backed builds automatically publish saved rules using the existing read-only account key. Set `SITE_URL` to the site's origin when publishing redirects. The build appends rules to `dist/_redirects` for [Netlify](https://docs.netlify.com/manage/routing/redirects/overview/) or [Cloudflare Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/redirects/). It does not write to Backstage.

@@ -13,6 +13,7 @@ import NavigationTree from "../components/NavigationTree.astro";
 import { alertsForPath } from "../lib/backstage/alerts";
 import { getHomePage, getSiteContent } from "../lib/backstage/content";
 import { isPublicLocation, locationSchemaUrl, locationStructuredData } from "../lib/backstage/locations";
+import { redirectPathKey } from "../lib/backstage/redirects";
 import { resolveSeoMetadata } from "../lib/seo-metadata";
 import { phoneLabel } from "../lib/phone-label";
 import { locationFragment } from "../lib/page-fragments";
@@ -25,6 +26,7 @@ import { footerBrandLinks } from "../site/footer-brand-links";
 import { footerPromotions } from "../site/footer-promotions";
 import { locationBlockService } from "../site/location-choices";
 import { isRestaurantProfile } from "../site/profile";
+import { applicationRoutePaths, normalizeRoutePath } from "../site/routes";
 
 interface Props {
   page?: HeadlessPage;
@@ -34,6 +36,7 @@ interface Props {
   contentType?: "website" | "article";
   site: HeadlessWebsite;
   pathname: string;
+  canonicalPath?: string;
   navigation: SiteNavigationItem[];
   footerNavigation?: SiteNavigationItem[];
   routePaths: string[];
@@ -48,7 +51,7 @@ interface Props {
   menuSectionPaths?: string[];
 }
 
-const { page, pageTitle: routeTitle, pageDescription: routeDescription, pageImage, contentType = "website", site, pathname, navigation, footerNavigation = [], routePaths, alerts, locations, currentLocation, locationDirectoryPath, showLocationHours = true, generatedLocationPage = false, locationScopedMenu = false, notFound = false, menuSectionPaths = [] } = Astro.props;
+const { page, pageTitle: routeTitle, pageDescription: routeDescription, pageImage, contentType = "website", site, pathname, canonicalPath, navigation, footerNavigation = [], routePaths, alerts, locations, currentLocation, locationDirectoryPath, showLocationHours = true, generatedLocationPage = false, locationScopedMenu = false, notFound = false, menuSectionPaths = [] } = Astro.props;
 const { pages } = await getSiteContent();
 const { routePlan } = await getSiteBuild();
 const locationRoutes = routePlan.locationRoutes.filter(({ location }) => isPublicLocation(location));
@@ -58,7 +61,15 @@ const homeImage = getHomePage(pages).blocks.filter(({ type }) => type === "hero"
   .flatMap(({ fields }) => [fields.image].flat()).map(safeImageUrl).find(Boolean);
 const shareImage = !notFound && (pageImage || site.openGraph?.image || homeImage);
 const openGraphImage = shareImage && (Astro.site ? new URL(shareImage, Astro.site).href : shareImage);
-const canonicalUrl = !notFound && Astro.site ? new URL(pathname, Astro.site).href : undefined;
+let canonicalRoute = pathname;
+if (canonicalPath !== undefined) {
+  if (notFound || !applicationRoutePaths.some((path) => normalizeRoutePath(path) === normalizeRoutePath(Astro.url.pathname))) {
+    throw new Error("canonicalPath is only supported on declared Astro-owned pages.");
+  }
+  redirectPathKey(canonicalPath);
+  canonicalRoute = normalizeRoutePath(canonicalPath);
+}
+const canonicalUrl = !notFound && Astro.site ? new URL(canonicalRoute, Astro.site).href : undefined;
 const indexable = !notFound && import.meta.env.SITE_INDEXABLE === "true" && Boolean(Astro.site);
 const measurementId = import.meta.env.PROD && indexable
   ? googleAnalyticsId(import.meta.env.GOOGLE_ANALYTICS_ID || site.googleAnalyticsId)

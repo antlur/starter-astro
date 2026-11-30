@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { resolve, sep } from "node:path";
 import applicationRoutePaths from "../src/site/application-route-paths.json" with { type: "json" };
+import { readStaticCanonical, readStaticRobots, staticRedirectPattern as redirectPattern } from "../src/lib/static-page-seo.mjs";
 import { assertApplicationRoutesEmitted } from "./assert-application-routes.mjs";
 
 const mode = process.argv[2];
@@ -21,16 +22,16 @@ assertApplicationRoutesEmitted(applicationRoutePaths, htmlFiles);
 assert.ok(htmlFiles.includes("index.html"), "The built site must include its home page.");
 assert.ok(htmlFiles.length > 0, "The build must contain rendered HTML pages.");
 
-const canonicalUrls = [];
+const canonicalUrls = new Set();
+const compatibilityUrls = new Map();
+const applicationUrls = new Set(applicationRoutePaths.map((path) => new URL(path.replace(/\/+$/, "") + "/", baseUrl).href));
 const redirectUrls = [];
-const redirectPattern = /<meta\s+http-equiv="refresh"\s+content="\d+;url=([^"]+)"/i;
 
 for (const file of htmlFiles) {
   const html = readFileSync(resolve(dist, file), "utf8");
   const routePath = routeForFile(file);
   const title = html.match(/<title>(.*?)<\/title>/is)?.[1];
-  const robotsTag = html.match(/<meta\b[^>]*\bname=["']robots["'][^>]*>/i)?.[0];
-  const robots = robotsTag?.match(/\bcontent=["']([^"']*)["']/i)?.[1];
+  const robots = readStaticRobots(html);
 
   assert.ok(title?.trim(), `${file} must render a document title.`);
   const redirect = html.match(redirectPattern)?.[1];
@@ -41,9 +42,9 @@ for (const file of htmlFiles) {
     assert.equal(link.origin, baseUrl.origin, `${file} redirect must stay on the same origin.`);
     assert.notEqual(link.href, new URL(routePath, baseUrl).href, `${file} cannot redirect to itself.`);
     assert.match(robots ?? "", /^noindex\b/i, `${file} redirect must not be indexed.`);
-    const canonical = html.match(/<link\s+rel="canonical"\s+href="([^"]+)"/i)?.[1];
+    const canonical = readStaticCanonical(html);
     assert.ok(canonical, `${file} redirect must include a canonical URL.`);
-    assert.equal(new URL(decodeEntities(canonical), baseUrl).href, link.href, `${file} redirect must identify its target as canonical.`);
+    assert.equal(new URL(canonical, baseUrl).href, link.href, `${file} redirect must identify its target as canonical.`);
     assert.ok([...html.matchAll(/<a\b[^>]*\bhref="([^"]+)"/gi)].some(([, href]) => decodeEntities(href) === target), `${file} redirect needs a fallback link.`);
     assert.doesNotMatch(html, /<script\b|<form\b/i, `${file} redirect must not execute scripts or contain forms.`);
     const destination = resolve(dist, fileForPath(link.pathname));
@@ -71,14 +72,16 @@ for (const file of htmlFiles) {
     assert.match(robots, /noindex\s*,\s*nofollow/i, `${file} must remain noindex in preview builds.`);
   } else {
     assert.match(robots, /index\s*,\s*follow/i, `${file} must be indexable in production builds.`);
-    const canonicalTag = html.match(/<link\b[^>]*\brel=["']canonical["'][^>]*>/i)?.[0];
-    const canonical = canonicalTag?.match(/\bhref=["']([^"']+)["']/i)?.[1];
-
+    const canonical = readStaticCanonical(html);
     assert.ok(canonical, `${file} must include a canonical URL.`);
     const canonicalUrl = new URL(canonical);
     assert.equal(canonicalUrl.origin, baseUrl.origin, `${file} canonical URL must use the configured site origin.`);
-    assert.equal(canonicalUrl.href, new URL(routePath, baseUrl).href, `${file} canonical URL must match its rendered route.`);
-    canonicalUrls.push(canonicalUrl.href);
+    const pageUrl = new URL(routePath, baseUrl).href;
+    if (canonicalUrl.href === pageUrl) canonicalUrls.add(pageUrl);
+    else {
+      assert.ok(applicationUrls.has(pageUrl), `${file} canonical URL must match its rendered route.`);
+      compatibilityUrls.set(pageUrl, canonicalUrl.href);
+    }
   }
 
   assertLocalBusinessStructuredData(html, file);
@@ -121,6 +124,10 @@ if (mode === "preview") {
 
   for (const canonical of canonicalUrls) {
     assert.ok(sitemapUrls.has(canonical), `The sitemap must include ${canonical}.`);
+  }
+  for (const [page, canonical] of compatibilityUrls) {
+    assert.ok(canonicalUrls.has(canonical), `${page} must point to a rendered self-canonical page.`);
+    assert.ok(!sitemapUrls.has(page), `The sitemap must not list compatibility page ${page}.`);
   }
   for (const redirect of redirectUrls) {
     assert.ok(!sitemapUrls.has(redirect), `The sitemap must not list redirect ${redirect}.`);
