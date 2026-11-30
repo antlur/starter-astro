@@ -236,6 +236,23 @@ test("Astro renders editorial fixtures accessibly and shares sanitized rich-text
     assert.doesNotMatch(html, /inline-block px-4|text-primary-foreground|alignment="center"/);
 
     const contactHtml = await readFile(path.join(outputDirectory, "contact", "index.html"), "utf8");
+    const aboutHtml = await readFile(path.join(outputDirectory, "about", "index.html"), "utf8");
+    const menuHtml = await readFile(path.join(outputDirectory, "menu", "index.html"), "utf8");
+    const popupDialogs = (page: string) => footerElements(parseDocument(page), "dialog").filter(
+      ({ attribs }) => attribs && Object.hasOwn(attribs, "data-site-alert-popup"),
+    );
+    const [cornerPopup, centeredPopup] = popupDialogs(aboutHtml);
+    assert.equal(cornerPopup?.attribs?.["data-site-alert-popup"], "fixture-about-alert");
+    assert.equal(cornerPopup.attribs?.["data-site-alert-position"], "bottom-right");
+    assert.equal(centeredPopup?.attribs?.["data-site-alert-popup"], "fixture-center-alert");
+    assert.equal(centeredPopup.attribs?.["data-site-alert-position"], "center");
+    for (const popup of [cornerPopup, centeredPopup]) {
+      assert.equal(popup.attribs?.open, undefined, "dismissal must be checked before showing a popup");
+      assert.equal(footerElements(popup, "form")[0]?.attribs?.method, "dialog");
+    }
+    assert.equal(footerElements(centeredPopup, "a")[0]?.attribs?.["data-ga-event"], "seasonal_notice");
+    assert.deepEqual(popupDialogs(menuHtml).map(({ attribs }) => attribs?.["data-site-alert-popup"]), ["fixture-about-alert"]);
+    assert.equal(popupDialogs(contactHtml).length, 0);
     const contactBody = contactHtml.match(/<div class="contact-form-section__body"[^>]*>([\s\S]*?)<\/div>/)?.[1];
     assert.ok(contactBody, "Contact Form should render its rich-text body wrapper.");
     assert.match(contactBody, /<a href="\/menu\/" class="rich-text__button">View the menu<\/a>/);

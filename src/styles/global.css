@@ -205,11 +205,17 @@ button:focus-visible,
 
 .site-alert--popup[data-site-alert-position="bottom-right"] {
   inset: auto 1rem 1rem auto;
+  z-index: 15;
+  max-height: min(26rem, 50dvh);
   margin: 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
 }
 
 .site-alert__close {
   align-self: flex-end;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
   border: 0;
   background: transparent;
   color: inherit;
