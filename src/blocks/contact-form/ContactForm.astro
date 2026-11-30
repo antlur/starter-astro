@@ -2,6 +2,7 @@
 import { sanitizeRichText } from "../../lib/sanitize-rich-text";
 import { formFieldAutocomplete } from "../../lib/form-autocomplete";
 import { formSubmissionsEnabled } from "../../lib/form-submissions";
+import { isLegacyJsonFieldName, legacyJsonFieldTypes } from "../../lib/backstage/legacy-json-form";
 import type { BackstageFormField, HeadlessBlock } from "../../lib/backstage/content";
 
 interface Props {
@@ -24,6 +25,10 @@ const body = text("body") ? sanitizeRichText(text("body")) : "";
 const submitLabel = text("submit_label") || "Send message";
 const sectionId = typeof fields.html_id === "string" && fields.html_id !== "" ? fields.html_id : undefined;
 const hasFileField = form.fields.some((field) => field.type === "file");
+const legacyJson = fields.submission_format === "json";
+if (legacyJson && form.fields.some(({ name, type }) => !isLegacyJsonFieldName(name) || !legacyJsonFieldTypes.has(type))) {
+  throw new Error("Contact Form block " + block.id + " uses Legacy JSON with an unsupported field name or type.");
+}
 const submissionsDisabled = !formSubmissionsEnabled();
 const HeadingTag = isPrimary ? "h1" : "h2";
 const inputType = (type: BackstageFormField["type"]): "text" | "email" | "tel" | "date" | "time" | "number" | "checkbox" | "file" | "url" => {
@@ -56,12 +61,13 @@ const inputType = (type: BackstageFormField["type"]): "text" | "email" | "tel" |
     method={submissionsDisabled ? undefined : "post"}
     enctype={!submissionsDisabled && hasFileField ? "multipart/form-data" : undefined}
     data-backstage-form={!submissionsDisabled ? true : undefined}
+    data-submission-format={!submissionsDisabled && legacyJson ? "json" : undefined}
     data-ga-form-id={!submissionsDisabled ? form.id : undefined}
     data-recaptcha-site-key={!submissionsDisabled ? form.recaptchaSiteKey || undefined : undefined}
     data-success-message={!submissionsDisabled ? "Thanks. Your message has been sent." : undefined}
   >
     {submissionsDisabled && <p class="contact-form__preview-notice" role="note">Preview only. Form submissions are disabled.</p>}
-    <fieldset class="contact-form__fields" disabled={submissionsDisabled}>
+    <fieldset class="contact-form__fields" disabled={submissionsDisabled || legacyJson}>
       <legend class="contact-form__visually-hidden">{form.title}</legend>
       {form.fields.map((field) => {
         const id = `${block.id}-${field.id}`;
@@ -73,7 +79,7 @@ const inputType = (type: BackstageFormField["type"]): "text" | "email" | "tel" |
             <label class="contact-form__field" for={id}>
               <span>{field.label}{field.required && <span aria-hidden="true"> *</span>}</span>
               <select id={id} name={field.name} required={field.required} autocomplete={autocomplete}>
-                <option value="" disabled selected>Select an option</option>
+                <option value="" disabled={!legacyJson} selected>Select an option</option>
                 {field.options.map((option) => <option value={option.value}>{option.label}</option>)}
               </select>
             </label>
@@ -195,6 +201,7 @@ const recaptchaToken = async (siteKey: string): Promise<string> => {
 };
 
 document.querySelectorAll<HTMLFormElement>("form[data-backstage-form]").forEach((form) => {
+  const format = form.dataset.submissionFormat === "json" ? "json" : "multipart";
   form.addEventListener("change", (event) => {
     const target = event.target;
 
@@ -241,7 +248,7 @@ document.querySelectorAll<HTMLFormElement>("form[data-backstage-form]").forEach(
         tokenField.value = await recaptchaToken(siteKey);
       }
 
-      const responseStatus = await submitBackstageForm(form.action, new FormData(form));
+      const responseStatus = await submitBackstageForm(form.action, new FormData(form), fetch, format);
 
       form.reset();
 
@@ -265,6 +272,9 @@ document.querySelectorAll<HTMLFormElement>("form[data-backstage-form]").forEach(
       if (submit) submit.disabled = false;
     }
   });
+
+  // A native submit cannot send JSON; enable these controls only after the handler is installed.
+  if (format === "json") form.querySelector(".contact-form__fields")?.removeAttribute("disabled");
 });
 </script>
 

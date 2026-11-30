@@ -303,7 +303,7 @@ const compatibleBlockAdditions: Record<string, Record<string, string | null>> = 
   "starter-astro:card-grid@1": { layout: null },
   "starter-astro:media-with-text@1": { section_width: "edge-to-edge", tone: null },
   "starter-astro:locations@1": { layout: "visit-panel" },
-  "starter-astro:contact-form@1": { html_id: null },
+  "starter-astro:contact-form@1": { html_id: null, submission_format: null },
   "starter-astro:image-gallery@1": { photo_view: null },
 };
 

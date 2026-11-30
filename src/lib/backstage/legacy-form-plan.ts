@@ -1,4 +1,5 @@
 import { normalizeFormDefinition } from "./forms";
+import { isLegacyJsonFieldName, isLegacyJsonText, legacyJsonFieldTypes } from "./legacy-json-form";
 
 const record = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -16,14 +17,32 @@ const reservedNames = new Set([
   "addEventListener", "querySelector", "querySelectorAll", "reset",
 ]);
 const legacyFieldKeys = new Set(["fieldId", "name", "type", "required", "constraints"]);
+const safeSelectValues = (value: unknown): string[] | null => {
+  if (!Array.isArray(value) || value.length === 0) return null;
+
+  const values: string[] = [];
+  for (const option of value) {
+    if (!record(option) || Object.keys(option).some((attribute) => attribute !== "label" && attribute !== "value")) {
+      return null;
+    }
+    if (option.label !== option.value || !isLegacyJsonText(option.value)) return null;
+    values.push(option.value);
+  }
+
+  return new Set(values).size === values.length ? values : null;
+};
 
 export function buildLegacyFormPlan(input: unknown) {
   if (!record(input) || !key(input.formId) || !record(input.definition)
     || !Array.isArray(input.legacyFields) || input.legacyFields.length === 0) {
     throw new Error("Expected one formId, a saved definition, and a nonempty ordered legacyFields list.");
   }
+  if (input.submissionFormat != null && input.submissionFormat !== "json") {
+    throw new Error("Unsupported legacy form submission format.");
+  }
 
   const { formId, legacyFields } = input;
+  const jsonSubmission = input.submissionFormat === "json";
   const definition = record(input.definition.data) ? input.definition.data : input.definition;
   if (definition.id !== formId || !Array.isArray(definition.fields) || definition.fields.length === 0) {
     throw new Error("The saved form definition must match the selected formId and contain fields.");
@@ -72,11 +91,12 @@ export function buildLegacyFormPlan(input: unknown) {
     usedIds.add(fieldId);
 
     const problemCount = report.issues.length;
-    if (Object.keys(legacy).some((attribute) => !legacyFieldKeys.has(attribute))
+    if (Object.keys(legacy).some((attribute) => !legacyFieldKeys.has(attribute)
+      && !(jsonSubmission && type === "select" && attribute === "options"))
       || (constraints !== undefined && (!Array.isArray(constraints) || constraints.length > 0))) {
       issue("unsupported-constraints");
     }
-    if (!key(name) || reservedNames.has(name)) {
+    if (typeof name !== "string" || (jsonSubmission ? !isLegacyJsonFieldName(name) : !key(name) || reservedNames.has(name))) {
       issue("invalid-submit-name");
     } else if (usedNames.has(name)) {
       issue("duplicate-submit-name");
@@ -85,8 +105,29 @@ export function buildLegacyFormPlan(input: unknown) {
     }
     if (typeof required !== "boolean") issue("invalid-required-flag");
 
-    const savedType = typeof type === "string" ? savedTypes.get(type) : undefined;
-    if (!savedType || !savedTypes.has(target.type) || target.options.length > 0) issue("unsupported-field-type");
+    const control = typeof type === "string" ? type : "";
+    const isJsonSelect = jsonSubmission && control === "select";
+    const savedType = isJsonSelect ? "dropdown" : savedTypes.get(control);
+    const compatible = jsonSubmission
+      ? legacyJsonFieldTypes.has(control) && legacyJsonFieldTypes.has(target.type)
+        && (isJsonSelect ? target.type === "select" : target.type !== "select" && target.options.length === 0)
+      : savedTypes.has(target.type) && target.options.length === 0;
+    if (!savedType || !compatible) {
+      issue("unsupported-field-type");
+    }
+    let options: string[] | undefined;
+    if (isJsonSelect) {
+      const legacyOptions = safeSelectValues(legacy.options);
+      const currentOptions = safeSelectValues(target.options);
+      if (!legacyOptions || !currentOptions) {
+        issue("unsupported-select-options");
+      } else if (legacyOptions.length !== currentOptions.length
+        || legacyOptions.some((value, index) => value !== currentOptions[index])) {
+        issue("select-options-mismatch");
+      } else {
+        options = legacyOptions;
+      }
+    }
     if ((type === "file") !== (target.type === "file")) issue("file-type-mismatch");
     if (report.issues.length !== problemCount || !savedType || typeof name !== "string" || typeof required !== "boolean") return [];
 
@@ -98,7 +139,15 @@ export function buildLegacyFormPlan(input: unknown) {
     ];
     if (attributes.length) report.changes.push({ fieldId, attributes });
 
-    return [{ id: fieldId, name, label: target.label, type: savedType, required, order }];
+    return [{
+      id: fieldId,
+      name,
+      label: target.label,
+      type: savedType,
+      required,
+      order,
+      ...(options ? { options } : {}),
+    }];
   });
 
   for (const fieldId of ids) {
@@ -110,7 +159,9 @@ export function buildLegacyFormPlan(input: unknown) {
     plan: report.issues.length ? null : {
       version: 1,
       formId,
-      enctype: fields.some((field) => field.type === "file") ? "multipart/form-data" : "application/x-www-form-urlencoded",
+      enctype: jsonSubmission ? "application/json"
+        : fields.some((field) => field.type === "file") ? "multipart/form-data" : "application/x-www-form-urlencoded",
+      ...(jsonSubmission ? { submissionFormat: "json" as const } : {}),
       fields,
       changes: report.changes,
       cutoverVerified: false,

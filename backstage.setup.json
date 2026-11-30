@@ -205,6 +205,23 @@
             "type": "text",
             "description": "Optional link target, for example private-events-form. Use a unique ID without spaces or a leading #.",
             "order": 5
+          },
+          {
+            "name": "Submission format",
+            "slug": "submission_format",
+            "type": "select",
+            "description": "Choose Legacy JSON only to preserve a migrated form's original field names. File uploads use the default.",
+            "options": [
+              {
+                "label": "Default",
+                "value": "multipart"
+              },
+              {
+                "label": "Legacy JSON",
+                "value": "json"
+              }
+            ],
+            "order": 6
           }
         ]
       }

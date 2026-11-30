@@ -980,6 +980,20 @@ test("validates Contact Form anchors and only relaxes the previously synced sche
   }, undefined), /local manifest/);
 });
 
+test("requires a synced Legacy JSON field only when the page uses the new setting", () => {
+  const previous = {
+    ...contactFormManifest,
+    schema: { fields: contactFormManifest.schema.fields.filter(({ slug }) => slug !== "submission_format") },
+  };
+  const page = (submission_format?: string) => normalizePage({
+    id: "contact", title: "Contact", slug: "contact", pathname: "/contact",
+    blocks: [{ id: "form-1", type: "contact-form", fields: { form_id: "form-definition", submission_format } }],
+  });
+  assert.doesNotThrow(() => assertPageBlockDefinitions([page()], true, [previous]));
+  assert.throws(() => assertPageBlockDefinitions([page("json")], true, [previous]), /local manifest/);
+  assert.doesNotThrow(() => assertPageBlockDefinitions([page("json")], true, [contactFormManifest]));
+});
+
 test("rejects required-field drift in nested fields while treating local omission as false", () => {
   const makeManifest = (): BlockManifest => ({
     manifest_version: 1,

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
 import test from "node:test";
 
 import { submitBackstageForm } from "../src/lib/backstage/form-submission";
@@ -47,6 +48,61 @@ test("returns the verified status for empty 201 and 204 success responses", asyn
     createFormData(),
     async () => new Response(null, { status: 204 }),
   ), 204);
+});
+
+test("opt-in JSON submits legacy keys and both optional select states over loopback", async () => {
+  const captured: Array<{ type: string | undefined; api: string | undefined; body: unknown }> = [];
+  const server = createServer(async (request, response) => {
+    let body = "";
+    for await (const chunk of request) body += String(chunk);
+    let parsed: unknown = body;
+    try { parsed = JSON.parse(body); } catch { /* The assertion will show an unexpected raw body. */ }
+    captured.push({
+      type: request.headers["content-type"],
+      api: request.headers["x-api-request"] as string | undefined,
+      body: parsed,
+    });
+    response.writeHead(201).end();
+  });
+  try {
+    await new Promise<void>((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
+    const address = server.address();
+    assert.ok(address && typeof address === "object");
+    const action = `http://127.0.0.1:${address.port}/fixture-capture`;
+    for (const choice of ["", "Pickup"]) {
+      const data = new FormData();
+      data.set("Phone #", "555-0100");
+      data.set("A time. Please?", "12:00");
+      data.set("Order option?", choice);
+      data.set("g-recaptcha-response", "fixture-token");
+      assert.equal(await submitBackstageForm(action, data, fetch, "json"), 201);
+    }
+    assert.deepEqual(captured, ["", "Pickup"].map((choice) => ({
+      type: "application/json",
+      api: "true",
+      body: { "Phone #": "555-0100", "A time. Please?": "12:00", "Order option?": choice, "g-recaptcha-response": "fixture-token" },
+    })));
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+test("legacy JSON rejects repeated keys, unsafe names, and files before making a request", async () => {
+  for (const [name, value] of [
+    ["name", "Duplicate"], ["g-recaptcha-response", "Duplicate token"],
+    ["action", "Reserved"], ["constructor", "Reserved"], ["name[]", "Array"],
+    ["upload", new Blob(["fixture file"])],
+  ] as const) {
+    const data = createFormData();
+    data.set("g-recaptcha-response", "fixture-token");
+    data.append(name, value);
+    let madeRequest = false;
+    await assert.rejects(() => submitBackstageForm("/fixture-capture", data, async () => {
+      madeRequest = true;
+      return new Response(null, { status: 201 });
+    }, "json"), /could not be sent/);
+    assert.equal(madeRequest, false);
+  }
 });
 
 test("accepts a JSON success response", async () => {

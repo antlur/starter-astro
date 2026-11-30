@@ -1,3 +1,5 @@
+import { isLegacyJsonFieldName } from "./legacy-json-form";
+
 const fallbackMessage = "Your message could not be sent. Please try again.";
 const networkErrorMessage = "Your message could not be sent. Check your connection and try again.";
 
@@ -39,17 +41,31 @@ export const submitBackstageForm = async (
   action: string,
   data: FormData,
   fetcher: typeof fetch = fetch,
+  format: "multipart" | "json" = "multipart",
 ): Promise<number> => {
+  let body: BodyInit = data;
+  const headers: Record<string, string> = { Accept: "application/json", "X-API-REQUEST": "true" };
+
+  if (format === "json") {
+    const fields = new Map<string, string>();
+    for (const [name, value] of data) {
+      if (typeof value !== "string" || fields.has(name)
+        || (name !== "g-recaptcha-response" && !isLegacyJsonFieldName(name))) {
+        throw new Error(fallbackMessage);
+      }
+      fields.set(name, value);
+    }
+    body = JSON.stringify(Object.fromEntries(fields));
+    headers["Content-Type"] = "application/json";
+  }
+
   let response: Response;
 
   try {
     response = await fetcher(action, {
       method: "POST",
-      body: data,
-      headers: {
-        Accept: "application/json",
-        "X-API-REQUEST": "true",
-      },
+      body,
+      headers,
       redirect: "manual",
     });
   } catch {

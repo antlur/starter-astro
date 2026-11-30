@@ -803,9 +803,19 @@ test("Headless API static build renders only the synthetic legacy form rehearsal
   });
   assert.ok(rehearsal.plan, "the synthetic legacy mapping should produce a renderable plan");
 
+  const holidayFields = [
+    { id: "name", name: "Name", label: "Name", type: "text", required: true },
+    { id: "email", name: "Email", label: "Email", type: "email", required: true },
+    { id: "phone", name: "Phone #", label: "Phone", type: "phone", required: true },
+    { id: "date", name: "Pickup Date", label: "Pickup date", type: "date", required: false },
+    { id: "time", name: "Pickup Time", label: "Pickup time", type: "time", required: true },
+    { id: "order", name: "Tell us your order. Please?", label: "Order", type: "textarea", required: true },
+    { id: "choice", name: "Pickup option?", label: "Pickup option", type: "dropdown", options: ["Warm", "Chilled"] },
+    { id: "notes", name: "Any notes?", label: "Notes", type: "textarea" },
+  ];
   const responses: Record<string, unknown> = {
     "/websites": { data: [{ id: "website-1", app_name: "Form Rehearsal Cafe" }] },
-    "/websites/website-1/routes": ["/"],
+    "/websites/website-1/routes": ["/", "/holiday"],
     "/pages": { data: [{
       id: "home",
       title: "Home",
@@ -815,6 +825,10 @@ test("Headless API static build renders only the synthetic legacy form rehearsal
       blocks: [{ id: "rehearsal-form", type: "contact-form", fields: { form_id: "fixture", html_id: "rehearsal-form" } }],
       settings: null,
       layout: null,
+    }, {
+      id: "holiday-page", title: "Holiday", slug: "holiday", pathname: "/holiday", is_home: false,
+      blocks: [{ id: "holiday-form", type: "contact-form", fields: { form_id: "holiday", submission_format: "json" } }],
+      settings: null, layout: null,
     }] },
     "/navigations": { data: [] },
     "/locations": { data: [] },
@@ -823,6 +837,9 @@ test("Headless API static build renders only the synthetic legacy form rehearsal
     "/blocks": { data: [formManifest] },
     "/forms/fixture": {
       data: { id: "fixture", title: "Example", action: "/__form-rehearsal", fields: rehearsal.plan.fields },
+    },
+    "/forms/holiday": {
+      data: { id: "holiday", title: "Holiday ordering", action: "/__holiday-rehearsal", fields: holidayFields },
     },
     "/redirects": { data: [] },
   };
@@ -846,6 +863,7 @@ test("Headless API static build renders only the synthetic legacy form rehearsal
     assert.equal(form.attribs?.action, "/__form-rehearsal");
     assert.equal(form.attribs?.method, "post");
     assert.equal(form.attribs?.enctype, "multipart/form-data");
+    assert.equal(form.attribs?.["data-submission-format"], undefined);
 
     const inputs = footerElements(form, "input");
     assert.deepEqual(inputs.filter((input) => input.attribs?.type !== "hidden").map((input) => input.attribs?.name),
@@ -865,7 +883,25 @@ test("Headless API static build renders only the synthetic legacy form rehearsal
     assert.equal(email.attribs?.type, "text");
     assert.equal(Object.hasOwn(email.attribs ?? {}, "required"), false);
 
-    assert.ok(requestedPaths.includes("/forms/fixture"), "the test must exercise the mocked Headless form API");
+    const holidayHtml = await readFile(path.join(outputDirectory, "holiday", "index.html"), "utf8");
+    assert.match(holidayHtml, /<meta name="robots" content="noindex,nofollow"/);
+    const holidayForm = footerElements(parseDocument(holidayHtml), "form")[0];
+    assert.ok(holidayForm);
+    assert.equal(holidayForm.attribs?.action, "/__holiday-rehearsal");
+    assert.equal(holidayForm.attribs?.["data-submission-format"], "json");
+    assert.equal(footerElements(holidayForm, "fieldset")[0]?.attribs?.disabled, "");
+    const renderedControls: HtmlNode[] = DomUtils.findAll(
+      (node: HtmlNode) => ["input", "textarea", "select"].includes(node.name ?? "") && node.attribs?.type !== "hidden",
+      holidayForm.children ?? [],
+    );
+    assert.deepEqual(renderedControls.map((control) => control.attribs?.name), holidayFields.map(({ name }) => name));
+    const select = footerElements(holidayForm, "select")[0];
+    assert.ok(select);
+    const choices = footerElements(select, "option");
+    assert.deepEqual(choices.map((option) => option.attribs?.value), ["", "Warm", "Chilled"]);
+    assert.equal(choices[0]?.attribs?.disabled, undefined);
+    assert.equal(choices[0]?.attribs?.selected, "");
+    assert.ok(requestedPaths.includes("/forms/fixture") && requestedPaths.includes("/forms/holiday"));
     assert.ok(requestedPaths.every((requested) => Object.hasOwn(responses, requested)));
     assert.doesNotMatch(html, /production\.example\.test|do-not-use/);
   } finally {
