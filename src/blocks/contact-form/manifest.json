@@ -37,6 +37,13 @@
         "slug": "submit_label",
         "type": "text",
         "order": 4
+      },
+      {
+        "name": "Section anchor",
+        "slug": "html_id",
+        "type": "text",
+        "description": "Optional link target, for example private-events-form. Use a unique ID without spaces or a leading #.",
+        "order": 5
       }
     ]
   }

@@ -232,6 +232,8 @@ test("API builds render nested navigation and publish saved redirects", async ()
   const envKeys = [
     "NODE_ENV",
     "BACKSTAGE_SOURCE",
+    "BACKSTAGE_PAGE_MODE",
+    "BACKSTAGE_FORM_SUBMISSIONS_ENABLED",
     "BACKSTAGE_API_KEY",
     "BACKSTAGE_ACCOUNT_ID",
     "BACKSTAGE_API_URL",
@@ -243,7 +245,7 @@ test("API builds render nested navigation and publish saved redirects", async ()
   const navigationItems = [
     { id: "home", text: "Home", url: "/", parent_id: null },
     { id: "section", text: "Section", url: "/#section", parent_id: "home" },
-    { id: "nested", text: "Nested page", url: "/#nested", parent_id: "section" },
+    { id: "nested", text: "Nested page", url: "/#private-events-form", parent_id: "section" },
   ].map((item) => ({
     ...item,
     html: "",
@@ -253,6 +255,7 @@ test("API builds render nested navigation and publish saved redirects", async ()
     children: [],
   }));
   const requestedPaths: string[] = [];
+  const formManifest = JSON.parse(await readFile(path.join(root, "src/blocks/contact-form/manifest.json"), "utf8"));
   const responses: Record<string, unknown> = {
     "/websites": {
       data: [{ id: "website-1", app_name: "SDK <Cafe>", header_navigation_id: "navigation-1" }],
@@ -265,7 +268,11 @@ test("API builds render nested navigation and publish saved redirects", async ()
         slug: "home",
         pathname: "/",
         is_home: true,
-        blocks: [],
+        blocks: [{
+          id: "private-events-form",
+          type: "contact-form",
+          fields: { form_id: "private-events", html_id: "private-events-form" },
+        }],
         settings: null,
         layout: null,
       }],
@@ -276,6 +283,14 @@ test("API builds render nested navigation and publish saved redirects", async ()
     },
     "/locations": { data: [] },
     "/alerts": { data: [] },
+    "/modules": { data: [{ key: "cms.custom_blocks", enabled: true }] },
+    "/blocks": { data: [formManifest] },
+    "/forms/private-events": { data: {
+      id: "private-events",
+      title: "Private Events",
+      action: "https://navigation-backstage.test/api/wa/forms/private-events",
+      fields: [{ id: "name", name: "name", label: "Name", type: "text", required: true }],
+    } },
     "/redirects": { data: [{
       id: "redirect-1",
       account_id: "test-account-id",
@@ -287,9 +302,12 @@ test("API builds render nested navigation and publish saved redirects", async ()
 
   process.env.NODE_ENV = "production";
   process.env.BACKSTAGE_SOURCE = "api";
+  process.env.BACKSTAGE_PAGE_MODE = "headless";
+  process.env.BACKSTAGE_FORM_SUBMISSIONS_ENABLED = "false";
   process.env.BACKSTAGE_API_KEY = "test-api-key";
   process.env.BACKSTAGE_ACCOUNT_ID = "test-account-id";
-  process.env.BACKSTAGE_API_URL = "https://backstage-api.test/api";
+  // Keep this build's memoized API fixture separate from the other Headless builds.
+  process.env.BACKSTAGE_API_URL = "https://navigation-backstage.test/api";
   process.env.SITE_URL = "https://restaurant.example.test";
   process.env.SITE_INDEXABLE = "false";
   globalThis.fetch = (async (input: RequestInfo | URL) => {
@@ -309,7 +327,13 @@ test("API builds render nested navigation and publish saved redirects", async ()
 
     assert.match(html, /href="\/#section">Section<\/a>/);
     assert.match(html, /class="site-nav-children site-nav-children--nested"/);
-    assert.match(html, /href="\/#nested">Nested page<\/a>/);
+    assert.match(html, /href="\/#private-events-form">Nested page<\/a>/);
+    assert.match(html, /<section id="private-events-form" class="contact-form-section"/);
+    const form = footerElements(parseDocument(html), "form")[0];
+    assert.ok(form);
+    assert.equal(form.attribs?.action, undefined);
+    assert.equal(form.attribs?.method, undefined);
+    assert.equal(footerElements(form, "fieldset")[0]?.attribs?.disabled, "");
     assert.equal(await readFile(path.join(outputDirectory, "_redirects"), "utf8"), "/old-home / 301\n");
     assert.equal(requestedPaths.includes("/structured-data"), false, "The API build must not request the removed structured-data endpoint.");
     const jsonLdBody = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)?.[1];

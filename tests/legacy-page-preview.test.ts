@@ -155,7 +155,8 @@ test("preserves legacy form anchors, keeps case-sensitive IDs, and rejects colli
   );
 
   check(["private-events-form", "private-events-form"], /\/private-events.*duplicate HTML ID "private-events-form"/);
-  check(["private events"], /\/private-events block "form" \(form-0\).*whitespace is not allowed/);
+  check(["private events"], /\/private-events block "contact-form" \(form-0\).*without whitespace/);
+  check([false], /\/private-events block "contact-form" \(form-0\).*invalid html_id/);
   check(["main-content"], /\/private-events block "contact-form" \(form-0\).*reserved HTML ID "main-content"/);
 });
 

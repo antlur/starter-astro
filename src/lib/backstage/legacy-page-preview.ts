@@ -1,6 +1,6 @@
 import { escapeText } from "entities";
 import { mediaAltText, safeImageUrl, safeSiteLinkUrl, safeVideoUrl } from "../safe-url";
-import { sharedPageFragments } from "../page-fragments";
+import { assertContactFormAnchors } from "../page-fragments";
 import { readLegacyCampaignerSignup } from "../campaigner-signup";
 
 type RecordValue = Record<string, unknown>;
@@ -38,8 +38,6 @@ const mediaKey = (value: unknown): string | null => {
 
 export const isLegacyEnabled = (value: unknown): boolean =>
   value === true || value === 1 || value === "1" || value === "true";
-
-const reservedLegacyAnchorIds = new Set<string>(sharedPageFragments);
 
 interface LegacyBlockContract {
   target: string;
@@ -155,18 +153,6 @@ const mapLegacyBlock = (
 
     return mediaFor(field, validate, description)[0] ?? null;
   };
-  const htmlIdFor = (): string | null => {
-    const value = data.html_id;
-    if (value == null || value === "") return null;
-    if (typeof value !== "string") {
-      throw new Error(`${describeBlock} has an invalid html_id; it must be a non-empty string without whitespace.`);
-    }
-    if (/\s/.test(value)) {
-      throw new Error(`${describeBlock} has an invalid html_id "${value}"; whitespace is not allowed.`);
-    }
-    return value;
-  };
-
   switch (type) {
     case "hero":
       if ("slides" in data) {
@@ -304,7 +290,7 @@ const mapLegacyBlock = (
     case "form":
     case "contactForm": {
       const form = isRecord(data.form) ? data.form : {};
-      const htmlId = htmlIdFor();
+      const htmlId = data.html_id;
       return {
         id,
         type: target,
@@ -312,7 +298,7 @@ const mapLegacyBlock = (
           heading: text(data.title),
           body: text(data.subtitle),
           form_id: text(data.form_id) || text(form.id),
-          ...(htmlId ? { html_id: htmlId } : {}),
+          ...(htmlId != null && htmlId !== "" ? { html_id: htmlId } : {}),
         },
       };
     }
@@ -374,19 +360,7 @@ export const normalizeLegacyPreviewPages = (
 
   const pagePath = value.pathname as string;
   const blocks = value.blocks.flatMap((block, blockIndex) => mapLegacyBlock(block, pagePath, blockIndex, mediaById));
-  const pageAnchorIds = new Set<string>();
-
-  for (const block of blocks) {
-    const htmlId = block.fields.html_id;
-    if (typeof htmlId !== "string") continue;
-    if (reservedLegacyAnchorIds.has(htmlId)) {
-      throw new Error(`Legacy page ${pagePath} block "${block.type}" (${block.id}) uses reserved HTML ID "${htmlId}".`);
-    }
-    if (pageAnchorIds.has(htmlId)) {
-      throw new Error(`Legacy page ${pagePath} has duplicate HTML ID "${htmlId}" in block "${block.type}" (${block.id}).`);
-    }
-    pageAnchorIds.add(htmlId);
-  }
+  assertContactFormAnchors(pagePath, blocks);
 
   return {
     id: String(value.id),

@@ -902,6 +902,42 @@ test("existing accounts can use their previous restaurant block schemas until th
   }
 });
 
+test("validates Contact Form anchors and only relaxes the previously synced schema when unused", () => {
+  const previous = {
+    ...contactFormManifest,
+    schema: { fields: contactFormManifest.schema.fields.filter(({ slug }) => slug !== "html_id") },
+  };
+  const page = (...anchors: unknown[]) => normalizePage({
+    id: "private-events",
+    title: "Private Events",
+    slug: "private-events",
+    pathname: "/private-events",
+    blocks: anchors.map((html_id, index) => ({
+      id: `form-${index}`,
+      type: "contact-form",
+      fields: { form_id: "form-definition", html_id },
+    })),
+  });
+  const check = (definition: BlockManifest, ...anchors: unknown[]) =>
+    assertPageBlockDefinitions([page(...anchors)], true, [definition]);
+  const anchor = "private-events-form";
+
+  assert.doesNotThrow(() => check(previous, undefined, "", null));
+  assert.throws(() => check(previous, anchor), /local manifest/);
+  assert.doesNotThrow(() => check(contactFormManifest, anchor, "Private-events-form"));
+  assert.throws(() => check(contactFormManifest, anchor, anchor), /\/private-events block "contact-form" \(form-1\).*duplicate HTML ID/);
+  assert.throws(() => check(contactFormManifest, "location"), /\/private-events block "contact-form" \(form-0\).*reserved HTML ID/);
+  assert.throws(() => check(contactFormManifest, "contact-locations-title"), /reserved HTML ID/);
+  assert.throws(() => check(contactFormManifest, "private events"), /invalid html_id/);
+  assert.throws(() => check(contactFormManifest, 123), /invalid html_id/);
+  assert.throws(() => check({
+    ...contactFormManifest,
+    schema: { fields: contactFormManifest.schema.fields.map((field) => field.slug === "html_id"
+      ? { ...field, type: "rich_text" }
+      : field) },
+  }, undefined), /local manifest/);
+});
+
 test("rejects required-field drift in nested fields while treating local omission as false", () => {
   const makeManifest = (): BlockManifest => ({
     manifest_version: 1,
