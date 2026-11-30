@@ -106,18 +106,23 @@ const communitySupper = {
   slug: "community-supper",
   title: "Community Supper",
   start_time: "2099-07-10T22:00:00Z",
+  end_time: "2099-07-11T22:00:00Z",
+  timezone: "America/Chicago",
 };
 const kitchenWorkshop = {
   id: "fixture-kitchen-workshop",
   slug: "kitchen-workshop",
   title: "Kitchen Workshop",
   start_time: "2099-07-12T22:00:00Z",
+  end_time: "2099-07-13T01:00:00Z",
+  timezone: "America/Chicago",
 };
 const marketFestival = {
   id: "fixture-market-festival",
   slug: "market-festival",
   title: "Market Festival",
   start_time: "2099-07-15T22:00:00Z",
+  timezone: "America/Chicago",
 };
 const events = [communitySupper, kitchenWorkshop, marketFestival];
 const resolveRoute = (path: string, type: string, data: unknown, id: string | null, extraMeta = {}) =>

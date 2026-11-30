@@ -61,8 +61,14 @@ const eventDescription = event?.description ? sanitizeRichText(event.description
               <article class="event-list__item">
                 {item.imageUrl && <img src={item.imageUrl} alt={item.imageAlt || item.title} width={item.imageWidth ?? 1200} height={item.imageHeight ?? 900} loading="lazy" decoding="async" />}
                 <div class="event-list__date">
-                  <time datetime={item.startTime}>{schedule.startDate}</time>
-                  <span>{schedule.startTime}{schedule.endTime ? ` - ${schedule.endTime}` : ""}</span>
+                  <div>
+                    <time datetime={item.startTime}>{schedule.startDate}</time>
+                    {schedule.endDate && <> - <time datetime={item.endTime ?? undefined}>{schedule.endDate}</time></>}
+                  </div>
+                  <span>
+                    <time datetime={item.startTime}>{schedule.startTime}</time>
+                    {schedule.endTime && <> - <time datetime={item.endTime ?? undefined}>{schedule.endTime}</time></>}
+                  </span>
                 </div>
                 <div class="event-list__copy">
                   <h2>{item.publicPath ? <a href={item.publicPath}>{item.title}</a> : item.title}</h2>
@@ -81,9 +87,15 @@ const eventDescription = event?.description ? sanitizeRichText(event.description
     <article class="event-detail">
       {indexPath && <a class="event-detail__back" href={indexPath}>All events</a>}
       <header class="event-detail__header">
-        <p class="event-page__eyebrow">{details.startDate}{details.endDate ? ` - ${details.endDate}` : ""}</p>
+        <p class="event-page__eyebrow">
+          <time datetime={event.startTime}>{details.startDate}</time>
+          {details.endDate && <> - <time datetime={event.endTime ?? undefined}>{details.endDate}</time></>}
+        </p>
         <h1 id="event-page-title">{event.title}</h1>
-        <p class="event-detail__time">{details.startTime}{details.endTime ? ` - ${details.endTime}` : ""}</p>
+        <p class="event-detail__time">
+          <time datetime={event.startTime}>{details.startTime}</time>
+          {details.endTime && <> - <time datetime={event.endTime ?? undefined}>{details.endTime}</time></>}
+        </p>
       </header>
       {event.shortDescription && <p class="event-detail__summary">{event.shortDescription}</p>}
       {event.imageUrl && <img class="event-detail__image" src={event.imageUrl} alt={event.imageAlt} width={event.imageWidth ?? 1600} height={event.imageHeight ?? 800} loading="lazy" decoding="async" />}
