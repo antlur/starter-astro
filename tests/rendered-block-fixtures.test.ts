@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 
 import { build } from "astro";
+import { loadBlockManifests } from "../src/lib/backstage/block-manifests";
 import { buildLegacyFormPlan } from "../src/lib/backstage/legacy-form-plan";
 import { buildLegacyMigrationPlan } from "../src/lib/backstage/legacy-migration-plan";
 import newsletterManifest from "../src/blocks/newsletter-signup/manifest.json";
@@ -1322,5 +1323,116 @@ test("publishes page-specific JSON-LD only for visible supported routes", async 
     }
   } finally {
     for (const key of envKeys) restoreEnv(key, previousEnv.get(key));
+  }
+});
+
+test("Circle-shaped Headless conversion retains promos, forms, and an explicit case-only redirect", async () => {
+  const block = (id: string, type: string, data: Record<string, unknown>) => ({ id, type, data });
+  const page = (id: string, pathname: string, blocks: ReturnType<typeof block>[]) => ({
+    id, website_id: "website", pathname, layout_id: null, blocks: { blocks },
+  });
+  const { plan, report } = buildLegacyMigrationPlan([
+    page("home", "/", [
+      block("home-hero", "hero", { content: "Welcome", full_width: true, stretched: false }),
+      block("posters", "imageGrid", { title: "Posters", max_columns: "2", media_ids: [102, 101], stretched: false }),
+    ]),
+    page("contact", "/contact", [
+      block("contact-hero", "hero", { content: "Contact", stretched: false }),
+      block("contact-form", "form", { form_id: "contact-form-record" }),
+    ]),
+    page("holiday", "/holiday", [
+      block("holiday-hero", "hero", { content: "Holiday catering" }),
+      block("holiday-form", "form", { form_id: "holiday-form-record" }),
+    ]),
+    page("parties", "/private-parties", []),
+    page("qoh", "/QOH", [
+      block("qoh-hero", "hero", { content: "Neighborhood fundraiser" }),
+      block("qoh-rules", "textEditor", { content: "<p>Read the event rules.</p>" }),
+    ]),
+  ]);
+  assert.deepEqual(report.issues, []);
+  assert.ok(plan);
+  assert.equal(plan.pages.find(({ id }) => id === "qoh")?.pathname, "/QOH");
+  const asset = (id: number) => `https://media.example.test/${id}.jpg`;
+  const partyImage = asset(103);
+  const pages = plan.pages.map(({ id, pathname, blocks }) => ({
+    id, pathname: id === "qoh" ? "/qoh" : pathname, title: id, slug: id, is_home: id === "home",
+    blocks: blocks.map(({ id, type, data }) => {
+      const fields = type === "image-gallery" ? {
+        ...data,
+        // The rendered Headless response expands installed gallery media IDs.
+        images: (data.images as Array<{ image: number }>).map((item) => ({ ...item, image: { url: asset(item.image) } })),
+      } : data;
+      return { id, type, fields };
+    }),
+  }));
+  const blockTypes = new Set(pages.flatMap(({ blocks }) => blocks.map(({ type }) => type)));
+  const manifests = loadBlockManifests().filter(({ slug }) => blockTypes.has(slug));
+  const nav = { id: "nav", name: "Main", items: [{
+    id: "party-image", parent_id: null, type: "link", style: "link", text: "Private Parties",
+    url: partyImage, new_window: true,
+  }] };
+  const data = (value: unknown) => ({ data: value });
+  const form = (id: string, title: string, field: Record<string, unknown>) =>
+    data({ id, title, action: "/__fixture-do-not-submit", fields: [field] });
+  const responses: Record<string, unknown> = {
+    "/websites": data([{ id: "website", app_name: "Example Tavern", header_navigation_id: nav.id }]),
+    "/websites/website/routes": pages.map(({ pathname }) => pathname),
+    "/pages": data(pages),
+    "/navigations": data([nav]),
+    "/navigations/nav": data(nav),
+    "/locations": data([]),
+    "/alerts": data([]),
+    "/modules": data([{ key: "cms.custom_blocks", enabled: true }]),
+    "/blocks": data(manifests),
+    "/redirects": data([{ account_id: "fixture-account", source_url: "/QOH", target_url: "/qoh/", status_code: 301 }]),
+    "/forms/contact-form-record": form("contact-form-record", "Contact", { id: "name", label: "Name", type: "text" }),
+    "/forms/holiday-form-record": form("holiday-form-record", "Holiday", {
+      id: "pickup", name: "pickup_date", label: "Pickup Date", type: "date",
+    }),
+  };
+  const env = {
+    NODE_ENV: "production", BACKSTAGE_SOURCE: "api", BACKSTAGE_PAGE_MODE: "headless", SITE_INDEXABLE: "false",
+    BACKSTAGE_FORM_SUBMISSIONS_ENABLED: "false", BACKSTAGE_API_URL: "https://circle-rehearsal.test/api",
+    BACKSTAGE_API_KEY: "fixture-key", BACKSTAGE_ACCOUNT_ID: "fixture-account", SITE_URL: "https://tavern.example.test",
+  };
+  const outDir = await mkdtemp(path.join(os.tmpdir(), "starter-circle-rehearsal-"));
+  const previousFetch = globalThis.fetch;
+  const previousEnv = new Map(Object.keys(env).map((key) => [key, process.env[key]]));
+  Object.assign(process.env, env);
+  globalThis.fetch = (async (input: RequestInfo | URL, options: RequestInit = {}) => {
+    assert.equal(options.method ?? "GET", "GET");
+    const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
+    assert.equal(url.origin, "https://circle-rehearsal.test");
+    const key = url.pathname.replace(/^\/api/, "");
+    assert.equal(url.search, "");
+    assert.ok(Object.hasOwn(responses, key), `Unexpected mocked Backstage request: ${key}`);
+    return Response.json(responses[key]);
+  }) as typeof fetch;
+
+  try {
+    await build({ root, outDir, logLevel: "silent" });
+    const htmlAt = (route: string) => readFile(path.join(outDir, route, "index.html"), "utf8");
+    for (const route of ["", "contact", "holiday", "private-parties", "qoh"]) {
+      assert.match(await htmlAt(route), /<meta name="robots" content="noindex,nofollow"/);
+    }
+    const home = await htmlAt("");
+    assert.match(home, /image-gallery__grid--contain[^>]*--gallery-columns: 2/);
+    const imageSources = [...home.matchAll(/<img\b[^>]*src="([^"]+)"/g)].map(([, src]) => src).filter((src) => src.startsWith("https://media.example.test/"));
+    assert.deepEqual(imageSources, [asset(102), asset(101)]);
+    assert.ok(footerElements(parseDocument(home), "a").some((link) =>
+      link.attribs?.href === partyImage && DomUtils.textContent(link) === "Private Parties",
+    ));
+    const holiday = await htmlAt("holiday");
+    assert.match(holiday, /<fieldset\b[^>]*disabled/);
+    assert.match(holiday, /name="pickup_date"/);
+    assert.doesNotMatch(holiday, /__fixture-do-not-submit/);
+    assert.match(await htmlAt("qoh"), /Read the event rules/);
+    assert.ok(!(await readdir(outDir)).includes("QOH"));
+    assert.equal(await readFile(path.join(outDir, "_redirects"), "utf8"), "/QOH /qoh/ 301\n");
+  } finally {
+    globalThis.fetch = previousFetch;
+    for (const [name, value] of previousEnv) restoreEnv(name, value);
+    await rm(outDir, { recursive: true, force: true });
   }
 });

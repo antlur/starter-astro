@@ -48,21 +48,27 @@ interface LegacyBlockContract {
 }
 
 const galleryContract = { target: "image-gallery", fields: ["title", "max_columns", "media_ids"] };
+// Legacy editors sometimes saved the disabled flag without a corresponding width setting.
+const unstretched = { stretched: (value: unknown) => value == null || value === false };
 const formContract = {
   target: "contact-form",
   fields: ["title", "subtitle", "form_id", "form", "html_id", "stretched"],
-  // Some legacy editors saved the disabled stretch flag; there is no active width mapping.
-  validateFields: { stretched: (value: unknown) => value == null || value === false },
+  validateFields: unstretched,
 };
 const specialContract = { target: "menu-special", fields: ["title", "description", "price"] };
 const homeFeatureMedia = ["box_1_image", "box_2_image", "box_3_image"] as const;
 const absentLink = (value: unknown): boolean => value == null || (typeof value === "string" && !value.trim());
 const optionalSafeLink = (value: unknown): boolean => absentLink(value) || safeSiteLinkUrl(value) !== null;
 const legacyBlockContracts: Readonly<Record<string, LegacyBlockContract>> = {
-  hero: { target: "hero", fields: ["content", "bg_media_id", "logo_media_id", "full_width"], singleMedia: ["logo_media_id"] },
+  hero: {
+    target: "hero",
+    fields: ["content", "bg_media_id", "logo_media_id", "full_width", "stretched"],
+    singleMedia: ["logo_media_id"],
+    validateFields: unstretched,
+  },
   "hero-video": { target: "video-hero", fields: ["media", "poster"], singleMedia: ["media", "poster"] },
   textEditor: { target: "rich-text", fields: ["content"] },
-  imageGrid: galleryContract,
+  imageGrid: { ...galleryContract, fields: [...galleryContract.fields, "stretched"], validateFields: unstretched },
   gallery: galleryContract,
   menu: { target: "menu", fields: ["menu_id"] },
   simpleMenuItem: specialContract,

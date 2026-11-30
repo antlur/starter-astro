@@ -42,6 +42,15 @@ test("rejects rule injection, unsupported syntax and foreign tenant data", () =>
   assert.throws(() => renderBackstageRedirects(null, options), /redirect list/);
 });
 
+test("keeps a case-only alias distinct from its built lowercase destination", () => {
+  const alias = { ...row, source_url: "/OLD", target_url: "/old/" };
+  assert.equal(renderBackstageRedirects([alias], { ...options, existingPaths: new Set(["/old"]) }), "/OLD /old/ 301\n");
+  assert.throws(
+    () => renderBackstageRedirects([alias], { ...options, existingPaths: new Set(["/OLD", "/old"]) }),
+    /built page or asset/,
+  );
+});
+
 test("rejects built path collisions, duplicates, loops and chains", () => {
   for (const source of ["/menu/", "/menu%2Epdf"]) {
     assert.throws(() => renderBackstageRedirects([{ ...row, source_url: source }], options), /built page or asset/);
