@@ -1,6 +1,7 @@
 ---
 import { sanitizeRichText } from "../../lib/sanitize-rich-text";
 import { formFieldAutocomplete } from "../../lib/form-autocomplete";
+import { formSubmissionsEnabled } from "../../lib/form-submissions";
 import type { BackstageFormField, HeadlessBlock } from "../../lib/backstage/content";
 
 interface Props {
@@ -23,9 +24,7 @@ const body = text("body") ? sanitizeRichText(text("body")) : "";
 const submitLabel = text("submit_label") || "Send message";
 const sectionId = typeof fields.html_id === "string" && fields.html_id !== "" ? fields.html_id : undefined;
 const hasFileField = form.fields.some((field) => field.type === "file");
-const submissionsDisabled = import.meta.env.DEV
-  || import.meta.env.BACKSTAGE_PAGE_MODE?.trim() === "legacy-preview"
-  || import.meta.env.BACKSTAGE_FORM_SUBMISSIONS_ENABLED !== "true";
+const submissionsDisabled = !formSubmissionsEnabled();
 const HeadingTag = isPrimary ? "h1" : "h2";
 const inputType = (type: BackstageFormField["type"]): "text" | "email" | "tel" | "date" | "time" | "number" | "checkbox" | "file" | "url" => {
   switch (type) {

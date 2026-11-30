@@ -102,6 +102,8 @@ Menu pages render the full category and placement model, including local menu-it
 
 Use the Press Archive block on an authored page to list published coverage by date and link directly to publishers. It requires the Press module but does not require or create individual detail routes. Legacy Preview maps a saved Press block set to Show all articles to this renderer. Curated legacy selections are reported as a migration gap rather than replaced with all articles.
 
+Use Newsletter Signup for a hosted Campaigner signup. Enter the numeric `fid` from the provider's hosted form link and, optionally, a descriptive iframe title. The form and its direct fallback link render only in a Headless build with `BACKSTAGE_FORM_SUBMISSIONS_ENABLED=true`. Development, Legacy Preview, and forms-disabled builds never load Campaigner. Legacy Preview recognizes the supported single-iframe Campaigner markup for migration; other HTML remains unsupported.
+
 The shared Location & Hours footer uses `#location`. Menu section links use the same title-derived fragments as the original Starter (for example, `#appetizers`), with numeric suffixes only to avoid page-level collisions.
 
 For a legacy restaurant preview, set `BACKSTAGE_SITE_PROFILE=restaurant` to use Backstage as the design source. Configure site colors in **Theme Tokens** before previewing or cutting over; legacy color roles are not imported. Legacy `default`, `heading`, and `nav-item` font roles and saved Adobe Fonts project stylesheets are reused. A local design source still ignores remote theme values, families, and stylesheets.

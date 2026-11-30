@@ -1,0 +1,27 @@
+{
+  "manifest_version": 1,
+  "type": "block",
+  "registry_identity": "starter-astro:newsletter-signup@1",
+  "name": "Newsletter Signup",
+  "slug": "newsletter-signup",
+  "description": "Embed a hosted Campaigner newsletter signup form.",
+  "schema": {
+    "fields": [
+      {
+        "name": "Campaigner Form ID",
+        "slug": "campaigner_form_id",
+        "type": "text",
+        "description": "Enter the digits from the Campaigner hosted signup link, not the full URL.",
+        "required": true,
+        "order": 0
+      },
+      {
+        "name": "Title",
+        "slug": "title",
+        "type": "text",
+        "description": "Optional accessible title for the embedded signup form.",
+        "order": 1
+      }
+    ]
+  }
+}

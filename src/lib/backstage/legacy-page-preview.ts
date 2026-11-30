@@ -1,5 +1,6 @@
 import { mediaAltText, safeImageUrl, safeVideoUrl } from "../safe-url";
 import { sharedPageFragments } from "../page-fragments";
+import { readLegacyCampaignerSignup } from "../campaigner-signup";
 
 type RecordValue = Record<string, unknown>;
 
@@ -44,6 +45,7 @@ interface LegacyBlockContract {
   fields: readonly string[];
   singleMedia?: readonly string[];
   requiredEnabled?: string;
+  validateField?: { name: string; accepts: (value: unknown) => boolean };
 }
 
 const galleryContract = { target: "image-gallery", fields: ["title", "max_columns", "media_ids"] };
@@ -65,6 +67,11 @@ const legacyBlockContracts: Readonly<Record<string, LegacyBlockContract>> = {
   },
   events_latest: { target: "upcoming-events", fields: ["title", "count"] },
   press: { target: "press-archive", fields: ["title", "show_all_articles"], requiredEnabled: "show_all_articles" },
+  html: {
+    target: "newsletter-signup",
+    fields: ["html"],
+    validateField: { name: "html", accepts: (value) => readLegacyCampaignerSignup(value) !== null },
+  },
   form: formContract,
   contactForm: formContract,
 };
@@ -243,6 +250,11 @@ const mapLegacyBlock = (
     }
     case "press":
       return { id, type: target, fields: { heading: text(data.title) } };
+    case "html": {
+      const signup = readLegacyCampaignerSignup(data.html);
+      if (!signup) throw new Error(`${describeBlock} is not a supported Campaigner signup embed.`);
+      return { id, type: target, fields: { campaigner_form_id: signup.id, title: signup.title } };
+    }
     case "form":
     case "contactForm": {
       const form = isRecord(data.form) ? data.form : {};

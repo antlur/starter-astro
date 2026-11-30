@@ -51,6 +51,18 @@ test("recognizes a full press archive but flags curated content rather than broa
   }]);
 });
 
+test("accepts matching hosted newsletter embeds but flags other stored HTML without echoing it", () => {
+  const report = legacyPreflight([page("/email-club", [
+    { id: "signup", type: "html", data: { html: '<iframe src="https://secure.campaigner.com/CSB/Public/Form.aspx?fid=1234"></iframe>' } },
+    { id: "arbitrary", type: "html", data: { html: "<section>private content</section>" } },
+  ])]);
+  assert.deepEqual(report.targets, { "newsletter-signup": 1 });
+  assert.deepEqual(report.issues, [{
+    code: "unsupported-configuration", pathname: "/email-club", blockId: "arbitrary", blockType: "html", field: "html",
+  }]);
+  assert.doesNotMatch(JSON.stringify(report), /private content|fid=1234/);
+});
+
 test("rejects rendered rather than editable shapes, ambiguous sites, and duplicate pages", () => {
   assert.throws(() => legacyPreflight([]), /editable page array/);
   assert.throws(() => legacyPreflight([{ id: "home", pathname: "/", blocks: [] }]), /rendered public pages endpoint/);
@@ -69,7 +81,7 @@ test("local preflight CLI reports issues with a distinct failure and never repor
 
   const unresolved = run(JSON.stringify([page("/email", [{ id: "embed", type: "html", data: { html: "unknown" } }])]));
   assert.equal(unresolved.status, 2, unresolved.stderr);
-  assert.equal(JSON.parse(unresolved.stdout).issues[0].code, "unsupported-block");
+  assert.equal(JSON.parse(unresolved.stdout).issues[0].code, "unsupported-configuration");
   assert.doesNotMatch(unresolved.stdout, /unknown/);
 
   const malformed = run("{PRIVATE_TEXT");

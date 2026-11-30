@@ -59,10 +59,13 @@ export const legacyPreflight = (value: unknown) => {
         continue;
       }
 
-      targets.set(contract.target, (targets.get(contract.target) ?? 0) + 1);
       const data = record(block.data) ? block.data : {};
       if (contract.requiredEnabled && !isLegacyEnabled(data[contract.requiredEnabled])) {
         issues.push({ code: "unsupported-configuration", ...context, field: contract.requiredEnabled });
+      } else if (contract.validateField && !contract.validateField.accepts(data[contract.validateField.name])) {
+        issues.push({ code: "unsupported-configuration", ...context, field: contract.validateField.name });
+      } else {
+        targets.set(contract.target, (targets.get(contract.target) ?? 0) + 1);
       }
       for (const [field, fieldValue] of Object.entries(data)) {
         if (!contract.fields.includes(field)) {
