@@ -21,7 +21,7 @@ export default defineConfig({
   output: "static",
   trailingSlash: "always",
   integrations: [
-    ...(indexable ? [staticSitemap()] : []),
+    ...(indexable ? [staticSitemap(siteUrl)] : []),
     publishBackstageRedirects(env),
   ],
   image: { remotePatterns: [{ protocol: "https", hostname: "cdn.bckstg.app", pathname: "/media/**" }] },
