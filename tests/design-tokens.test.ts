@@ -66,3 +66,9 @@ test("shared surfaces and action controls consume semantic color pairs", async (
     assert.match(component, /color:\s*var\(--theme-color-primary-foreground\)/, path);
   }
 });
+
+test("primary and footer navigation consume the shared Navigation font role", async () => {
+  const stylesheet = await readSource("../src/styles/global.css");
+  assert.match(stylesheet, /\.site-header nav a\s*\{[^}]*font-family:\s*var\(--font-navigation\)/);
+  assert.match(stylesheet, /\.site-footer__base nav\.site-footer__navigation\s*\{[^}]*font-family:\s*var\(--font-navigation\)/);
+});
