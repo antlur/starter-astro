@@ -140,6 +140,53 @@ test("a text-only conversion does not require a reference export", () => {
   assert.equal(plan?.updates[0].arguments.blocks.blocks.length, 1);
 });
 
+const separateSource = () => {
+  const current = fixture();
+  const source = current.pages.map((page, index) => ({ ...page, website_id: uuid(51), id: uuid(52 + index) }));
+  return {
+    ...current,
+    sourcePages: source,
+    pages: current.pages.map((page) => ({ ...page, title: "Staged title", blocks: { blocks: [] } })),
+  };
+};
+
+test("plans into exact empty target paths without needing legacy data stored on the target", () => {
+  const input = separateSource();
+  input.pages.push({ ...input.pages[0], id: uuid(54), pathname: "/unrelated" });
+  const { report, plan } = buildLegacyStagePlan(input);
+  assert.deepEqual(report.issues, []);
+  assert.deepEqual(plan, buildLegacyStagePlan(fixture()).plan);
+  assert.equal(plan?.updates[0].arguments.page_id, input.pages[0].id);
+  assert.notEqual(plan?.updates[0].arguments.page_id, input.sourcePages[0].id);
+  assert.equal(Object.hasOwn(plan?.updates[0].arguments ?? {}, "title"), false);
+  const result = cli(input);
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), plan);
+});
+
+test("refuses occupied, missing, or mixed-scope staging pages without partial updates", () => {
+  const shell = separateSource();
+  const input = { ...shell, pages: [
+    { ...shell.pages[0], blocks: fixture().pages[0].blocks },
+    { ...shell.pages[1], pathname: "/Empty" },
+  ] };
+  const { report, plan } = buildLegacyStagePlan(input);
+  assert.equal(plan, null);
+  assert.deepEqual(report.issues, [
+    { code: "nonempty-staged-page", pathname: "/contact" },
+    { code: "missing-staged-page", pathname: "/empty" },
+  ]);
+  const result = cli(input);
+  assert.equal(result.status, 2);
+  assert.equal(result.stdout, "");
+  assert.doesNotMatch(result.stderr, /Private staging text|Ask us/);
+
+  const mismatched = separateSource();
+  mismatched.pages[0].id = mismatched.sourcePages[0].id;
+  assert.throws(() => buildLegacyStagePlan(mismatched), /distinct page IDs/);
+  assert.throws(() => buildLegacyStagePlan({ ...input, sourcePages: fixture().pages }), /different website/);
+});
+
 test("refuses mixed websites, invalid IDs and definitions exported from another account", () => {
   const value = fixture();
   assert.throws(() => buildLegacyStagePlan({

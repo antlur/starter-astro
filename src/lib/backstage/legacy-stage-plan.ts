@@ -1,6 +1,7 @@
 import type { Field } from "@antlur/backstage";
 import { assertPageBlockDefinitions, type EditableBlockDefinition, type HeadlessPage } from "./content";
 import { buildLegacyMigrationPlan } from "./legacy-migration-plan";
+import { inspectEditableLegacyPages } from "./legacy-preflight";
 
 type InstalledBlock = EditableBlockDefinition & { id: string };
 
@@ -60,7 +61,7 @@ function remapReferences(
   return mapped;
 }
 
-/** Prepare arguments from a copy already in the staging account. Never write to Backstage. */
+/** Prepare arguments for the staging account. Never write to Backstage. */
 export function buildLegacyStagePlan(input: unknown) {
   if (!isRecord(input) || !isRecord(input.website) || !isRecord(input.website.account)
     || !isUuid(input.website.id) || !isUuid(input.website.account.id) || !Array.isArray(input.definitions)) {
@@ -74,9 +75,30 @@ export function buildLegacyStagePlan(input: unknown) {
     && (references.account_id !== accountId || references.website_id !== websiteId))) {
     throw new Error("The reference export must be scoped to the selected staging account and website.");
   }
-  const { report, plan } = buildLegacyMigrationPlan(input.pages);
+  const separateSource = input.sourcePages !== undefined;
+  const { report, plan } = buildLegacyMigrationPlan(separateSource ? input.sourcePages : input.pages);
   if (!plan) return { report, plan: null };
-  if (plan.websiteId !== websiteId || plan.pages.some(({ id }) => !isUuid(id))) {
+  let pages = plan.pages;
+  if (separateSource) {
+    if (!isUuid(plan.websiteId) || plan.websiteId === websiteId || pages.some(({ id }) => !isUuid(id))) {
+      throw new Error("Provide an editable source export with valid IDs from a different website.");
+    }
+
+    const target = inspectEditableLegacyPages(input.pages);
+    const sourceIds = new Set(pages.map(({ id }) => id));
+    if (target.websiteId !== websiteId || target.pages.some(({ id }) => !isUuid(id) || sourceIds.has(id))) {
+      throw new Error("Provide the editable target export with distinct page IDs from the selected staging website.");
+    }
+
+    const targetsByPath = new Map(target.pages.map((page) => [page.pathname, page]));
+    pages = pages.flatMap((page) => {
+      const staged = targetsByPath.get(page.pathname);
+      if (staged && staged.blocks.length === 0) return [{ ...page, id: staged.id }];
+      report.issues.push({ code: staged ? "nonempty-staged-page" : "missing-staged-page", pathname: page.pathname });
+      return [];
+    });
+    if (report.issues.length) return { report, plan: null };
+  } else if (plan.websiteId !== websiteId || pages.some(({ id }) => !isUuid(id))) {
     throw new Error("The editable export must contain only pages with valid IDs from the selected staging website.");
   }
 
@@ -99,7 +121,7 @@ export function buildLegacyStagePlan(input: unknown) {
     installed.set(definition.slug, definition as InstalledBlock);
   }
 
-  for (const { blocks } of plan.pages) {
+  for (const { blocks } of pages) {
     for (const block of blocks) {
       if (installed.get(block.type)?.registry_identity !== block.registryIdentity) {
         throw new Error(`Install and verify the Starter definition for "${block.type}" before preparing page updates.`);
@@ -107,7 +129,7 @@ export function buildLegacyStagePlan(input: unknown) {
     }
   }
 
-  const drafts: HeadlessPage[] = plan.pages.map(({ id, pathname, blocks }) => ({
+  const drafts: HeadlessPage[] = pages.map(({ id, pathname, blocks }) => ({
     id, title: "", slug: pathname, pathname, is_home: pathname === "/", settings: null, layout: null,
     blocks: blocks.map(({ id: blockId, type, data }) => ({ id: blockId, type, fields: data })),
   }));
@@ -119,7 +141,7 @@ export function buildLegacyStagePlan(input: unknown) {
   }
 
   const now = Date.now();
-  const updates = plan.pages.filter(({ blocks }) => blocks.length > 0).map(({ id, pathname, blocks }) => ({
+  const updates = pages.filter(({ blocks }) => blocks.length > 0).map(({ id, pathname, blocks }) => ({
     pathname,
     arguments: {
       account_id: accountId,
@@ -144,7 +166,7 @@ export function buildLegacyStagePlan(input: unknown) {
       websiteId,
       accountId,
       cutoverVerified: false,
-      unchangedEmptyPaths: plan.pages.filter(({ blocks }) => blocks.length === 0).map(({ pathname }) => pathname),
+      unchangedEmptyPaths: pages.filter(({ blocks }) => blocks.length === 0).map(({ pathname }) => pathname),
       updates,
     },
   };
