@@ -143,9 +143,9 @@ test("Brand fills local slots while saved semantic overrides win and unsaved ali
   assert.deepEqual(resolveDesign(website("palette:missing")), {});
 });
 
-test("legacy colors fill shared semantic roles without overwriting saved Theme values", () => {
+test("legacy previews only use allowed Brand palette entries and explicit Theme values for color", () => {
   const payload = {
-    ...website("#456", [{ token: "primary", value: "#abc" }]),
+    ...website("palette:primary"),
     theme: { colors: {
       palette: [{ token: "primary", value: "#abc" }], primary: "#123", primaryForeground: "#fff",
       card: "#eee", background: "#fff", mutedForeground: "#777", footerLocation: "#135",
@@ -155,17 +155,10 @@ test("legacy colors fill shared semantic roles without overwriting saved Theme v
   };
   assert.deepEqual(normalizeWebsite(payload, backstageDesign, true).themeVariables, {
     "--brand-color-primary": "#AABBCC",
-    "--theme-color-action": "#445566",
-    "--theme-color-primary-foreground": "#FFFFFF",
-    "--theme-color-surface": "#EEEEEE",
-    "--theme-color-background": "#FFFFFF",
-    "--theme-color-muted": "#777777",
-    "--theme-color-footer-location": "#113355",
-    "--theme-color-topbar": "#222222",
-    "--theme-color-header-foreground": "#334455",
+    "--theme-color-action": "#AABBCC",
   });
-  assert.deepEqual(normalizeWebsite(payload, backstageDesign).themeVariables, {
-    "--brand-color-primary": "#AABBCC", "--theme-color-action": "#445566",
+  assert.deepEqual(normalizeWebsite({ theme: payload.theme }, backstageDesign, true).themeVariables, {
+    "--brand-color-primary": "#AABBCC",
   });
   assert.deepEqual(normalizeWebsite(payload, {}, true).themeVariables, {});
 });

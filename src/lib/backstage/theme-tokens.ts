@@ -114,29 +114,6 @@ function fontStack(value: unknown): string | null {
   return families.join(", ");
 }
 
-const legacyColorRoles = {
-  background: "background",
-  card: "surface",
-  foreground: "foreground",
-  mutedForeground: "muted",
-  border: "border",
-  primary: "action",
-  primaryForeground: "primary-foreground",
-  accent: "accent",
-  accentForeground: "accent-foreground",
-  ring: "focus",
-  input: "input-border",
-  destructive: "error",
-  header: "header",
-  headerForeground: "header-foreground",
-  topbar: "topbar",
-  topbarForeground: "topbar-foreground",
-  footerLocation: "footer-location",
-  footerLocationForeground: "footer-location-foreground",
-  footer: "footer",
-  footerForeground: "footer-foreground",
-} as const;
-
 export function resolveLegacyFontStylesheets(
   website: Record<string, unknown>,
   config: Pick<BackstageUserConfig, "designTokens">,
@@ -157,18 +134,12 @@ export function resolveWebsiteDesignTokens(
   config: Pick<BackstageUserConfig, "designTokens">,
   brandNames: readonly string[],
   readThemeDeclarations: () => ThemeTokenDeclarations,
-  legacyTheme = false,
+  legacyFonts = false,
 ): Record<string, string> {
   if (resolveDesignTokenSource(config) === "local" || !isRecord(website)) return {};
   const allowed = new Set(brandNames);
   const properties: Record<string, string> = {};
   const colors = isRecord(website.theme) && isRecord(website.theme.colors) ? website.theme.colors : {};
-  if (legacyTheme) {
-    for (const [legacy, role] of Object.entries(legacyColorRoles)) {
-      const color = hex(colors[legacy]);
-      if (color) properties[`--theme-color-${role}`] = color;
-    }
-  }
   const palette = Array.isArray(colors.palette) ? colors.palette.filter(isRecord) : [];
   // Explicit stable tokens take precedence over legacy display names, regardless of order.
   for (const entry of [...palette.filter((item) => item.token != null), ...palette.filter((item) => item.token == null)]) {
@@ -189,11 +160,11 @@ export function resolveWebsiteDesignTokens(
   const namedFont = (name: string) =>
     fonts.filter((entry) => typeof entry.name === "string" && entry.name.trim() === name)
       .map((entry) => fontStack(entry.value)).find(Boolean);
-  const defaultFont = legacyTheme ? namedFont("default") : undefined;
+  const defaultFont = legacyFonts ? namedFont("default") : undefined;
   const displayFont = (!allowed.has("--brand-font-heading") ? namedFont("heading") : undefined) || defaultFont;
   if (displayFont && allowed.has("--brand-font-display")) properties["--brand-font-display"] ??= displayFont;
   if (defaultFont && allowed.has("--brand-font-body")) properties["--brand-font-body"] ??= defaultFont;
-  const navigationFont = legacyTheme ? namedFont("nav-item") : undefined;
+  const navigationFont = legacyFonts ? namedFont("nav-item") : undefined;
   if (navigationFont && !properties["--brand-font-navigation"]) properties["--theme-font-navigation"] = navigationFont;
 
   return { ...properties, ...resolveWebsiteThemeTokens(website, readThemeDeclarations()) };
