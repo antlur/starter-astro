@@ -1,4 +1,4 @@
-import { safeAltText } from "../safe-url";
+import { mediaAltText, safeImageUrl } from "../safe-url";
 
 type RecordValue = Record<string, unknown>;
 
@@ -36,23 +36,6 @@ const mediaKey = (value: unknown): string | null => {
 const isEnabled = (value: unknown): boolean =>
   value === true || value === 1 || value === "1" || value === "true";
 
-const resolveMedia = (value: unknown, mediaById: ReadonlyMap<string, unknown>): unknown => {
-  if (Array.isArray(value)) return value.map((item) => resolveMedia(item, mediaById)).filter(Boolean);
-  if (isRecord(value)) {
-    if (typeof value.url === "string") return value;
-    const id = mediaKey(value.id);
-    return id ? mediaById.get(id) ?? null : null;
-  }
-
-  const id = mediaKey(value);
-  return id ? mediaById.get(id) ?? null : value;
-};
-
-const firstMedia = (value: unknown, mediaById: ReadonlyMap<string, unknown>): unknown => {
-  const resolved = resolveMedia(value, mediaById);
-  return Array.isArray(resolved) ? resolved[0] ?? null : resolved;
-};
-
 const mapLegacyBlock = (
   value: unknown,
   pagePath: string,
@@ -66,9 +49,27 @@ const mapLegacyBlock = (
   const type = text(value.block);
   const data = isRecord(value.data) ? value.data : {};
   const id = String(value.id);
+  const describeBlock = `Legacy page ${pagePath} block "${type}" (${id})`;
+  const imagesFor = (field: string): unknown[] => {
+    const value = data[field];
+    if (value == null || value === "") return [];
+
+    return (Array.isArray(value) ? value : [value]).map((item, index) => {
+      const mediaId = mediaKey(isRecord(item) ? item.id : item);
+      const image = safeImageUrl(item) ? item : mediaId ? mediaById.get(mediaId) : null;
+      if (!safeImageUrl(image)) {
+        const reference = mediaId ? ` (media ${mediaId})` : "";
+        throw new Error(`${describeBlock} cannot resolve ${field}[${index}]${reference} to an image.`);
+      }
+      return image;
+    });
+  };
 
   switch (type) {
     case "hero":
+      if ("slides" in data) {
+        throw new Error(`${describeBlock} uses the unsupported legacy slides format.`);
+      }
       return {
         id,
         type: "hero",
@@ -76,34 +77,40 @@ const mapLegacyBlock = (
         fields: {
           heading: "",
           body: text(data.content),
-          image: resolveMedia(data.bg_media_id, mediaById),
-          logo: firstMedia(data.logo_media_id, mediaById),
+          image: imagesFor("bg_media_id"),
+          logo: imagesFor("logo_media_id")[0] ?? null,
         },
       };
     case "textEditor":
       return { id, type: "rich-text", fields: { body: text(data.content) } };
-    case "imageGrid": {
-      const rawColumns = Number(data.max_columns);
-      const columns = [2, 3, 4].includes(rawColumns) ? String(rawColumns) : "3";
-      const images = resolveMedia(data.media_ids, mediaById);
+    case "imageGrid":
+    case "gallery": {
+      const columns = text(data.max_columns).trim() || "3";
+      if (!["2", "3", "4"].includes(columns)) {
+        throw new Error(`${describeBlock} has an unsupported max_columns value; Astro galleries support 2, 3, or 4 columns.`);
+      }
       return {
         id,
         type: "image-gallery",
         fields: {
           heading: text(data.title),
           columns,
-          images: Array.isArray(images)
-            ? images.map((image) => ({
-                image,
-                imageAlt: isRecord(image) ? safeAltText(image.alt) : "",
-                caption: "",
-              }))
-            : [],
+          image_fit: type === "imageGrid" ? "contain" : "cover",
+          images: imagesFor("media_ids").map((image) => ({
+            image,
+            imageAlt: mediaAltText(image),
+            caption: "",
+          })),
         },
       };
     }
+    case "menu": {
+      const menuId = text(data.menu_id).trim();
+      if (!menuId) throw new Error(`${describeBlock} has no selected menu_id.`);
+      return { id, type: "menu", fields: { menu_id: menuId } };
+    }
     case "media_with_text": {
-      const image = firstMedia(data.media, mediaById);
+      const image = imagesFor("media")[0] ?? null;
       return {
         id,
         type: "media-with-text",
@@ -112,7 +119,7 @@ const mapLegacyBlock = (
           subheading: text(data.subtitle),
           body: text(data.content),
           image,
-          imageAlt: isRecord(image) ? safeAltText(image.alt) : "",
+          imageAlt: mediaAltText(image),
           image_position: isEnabled(data.media_on_right) ? "right" : "left",
           section_width: isEnabled(data.full_width) ? "full-width" : "standard",
           cta_label: text(data.cta_label),

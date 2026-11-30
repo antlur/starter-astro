@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { fixtureSiteContent } from "../src/fixtures/site-content";
+import { attachMenusToBlocks, normalizePage } from "../src/lib/backstage/content";
 import {
   assertLegacyPreviewConfiguration,
   collectLegacyPageMediaIds,
@@ -52,6 +54,77 @@ test("resolves legacy media IDs and collects only unresolved IDs for lookup", ()
   assert.deepEqual(pages[0].blocks[0].fields.image, [media, { id: 13, url: "https://cdn.example.test/13.jpg" }]);
 });
 
+const legacyPage = (pathname: string, blocks: unknown[]) => ({
+  id: pathname, title: "Example restaurant", slug: pathname.slice(1) || "/",
+  pathname, is_home: pathname === "/", blocks,
+});
+
+test("converts a Garden-style home, menu, gallery, and contact without copying menu data", () => {
+  const menu = fixtureSiteContent.menus[0];
+  const staleMenu = { id: "other-menu", categories: [] };
+  const entry = { block: "menu", data: { menu_id: menu.id, menu: staleMenu } };
+  const rawPages = [
+    legacyPage("/", [
+      { id: "hero", block: "hero", data: { full_width: "1", bg_media_id: [12, "13"], logo_media_id: [14] } },
+      { id: "home-menu", ...entry },
+    ]),
+    legacyPage("/menu", [{ id: "menu", ...entry }]),
+    legacyPage("/gallery", [
+      { id: "photos", block: "gallery", data: { title: "Restaurant gallery", media_ids: [{ id: 13 }, 12] } },
+    ]),
+    legacyPage("/contact", [
+      { id: "contact", block: "contactForm", data: { form_id: "contact-form-id", title: "Contact" } },
+    ]),
+  ];
+  const first = { url: "/room.jpg", alt: "Dining room" };
+  const second = { url: "/patio.jpg", alt: "Patio" };
+  const logo = { url: "/logo.png", alt: "Restaurant logo" };
+  const media = new Map([["12", first], ["13", second], ["14", logo]]);
+
+  assert.deepEqual(collectLegacyPageMediaIds(rawPages), ["12", "13", "14"]);
+  const pages = normalizeLegacyPreviewPages(rawPages, media).map(normalizePage);
+  attachMenusToBlocks(pages, [menu]);
+  assert.deepEqual(pages.map((page) => [page.pathname, page.blocks.map((block) => block.id)]), [
+    ["/", ["hero", "home-menu"]], ["/menu", ["menu"]], ["/gallery", ["photos"]], ["/contact", ["contact"]],
+  ]);
+  assert.equal(pages[0].blocks[0].variant, "full-bleed-image");
+  assert.deepEqual(pages[0].blocks[0].fields.image, [first, second]);
+  assert.equal(pages[0].blocks[0].fields.logo, logo);
+  for (const block of [pages[0].blocks[1], pages[1].blocks[0]]) {
+    assert.deepEqual(block.fields, { menu_id: menu.id });
+    assert.equal(block.menu, menu);
+  }
+  assert.deepEqual(pages[2].blocks[0].fields, {
+    heading: "Restaurant gallery", columns: "3", image_fit: "cover",
+    images: [
+      { image: second, imageAlt: "Patio", caption: "" },
+      { image: first, imageAlt: "Dining room", caption: "" },
+    ],
+  });
+  assert.equal(pages[3].blocks[0].fields.form_id, "contact-form-id");
+});
+
+test("keeps a Circle-style promotional grid uncropped and retains its column count", () => {
+  const pages = normalizeLegacyPreviewPages([legacyPage("/", [{
+    id: "posters", block: "imageGrid", data: { max_columns: 2, media_ids: [{ url: "/special.png", alt: "Weekly specials" }] },
+  }])]);
+  assert.deepEqual(pages[0].blocks[0].fields, {
+    heading: "", columns: "2", image_fit: "contain",
+    images: [{ image: { url: "/special.png", alt: "Weekly specials" }, imageAlt: "Weekly specials", caption: "" }],
+  });
+});
+
+test("reports legacy conversion gaps with page, block, and field context", () => {
+  const check = (block: string, data: unknown, message: RegExp) =>
+    assert.throws(() => normalizeLegacyPreviewPages([legacyPage("/specials", [{ id: "b1", block, data }])]), message);
+
+  check("gallery", { media_ids: [{ url: "/first.jpg" }, "42"] }, /\/specials block "gallery" \(b1\).*media_ids\[1\].*media 42/);
+  check("hero", { bg_media_id: "javascript:invalid" }, /\/specials block "hero" \(b1\).*bg_media_id\[0\]/);
+  check("hero", { slides: [{ link: "/order" }] }, /\/specials block "hero" \(b1\).*unsupported legacy slides format/);
+  check("imageGrid", { max_columns: 6 }, /\/specials block "imageGrid" \(b1\).*max_columns/);
+  check("menu", { menu: { id: "ignored" } }, /\/specials block "menu" \(b1\).*menu_id/);
+});
+
 test("fails on unsupported legacy block types instead of silently dropping content", () => {
   assert.throws(
     () => normalizeLegacyPreviewPages([{
@@ -63,8 +136,9 @@ test("fails on unsupported legacy block types instead of silently dropping conte
 
 test("legacy preview is API-only and cannot build indexable output", () => {
   assert.equal(assertLegacyPreviewConfiguration("api", "legacy-preview", false), true);
+  assert.equal(assertLegacyPreviewConfiguration("api", " legacy-preview ", false), true);
   assert.equal(assertLegacyPreviewConfiguration("api", undefined, true), false);
   assert.throws(() => assertLegacyPreviewConfiguration("fixture", "legacy-preview", false), /requires BACKSTAGE_SOURCE="api"/);
-  assert.throws(() => assertLegacyPreviewConfiguration("api", "legacy-preview", true), /cannot be indexable/);
+  assert.throws(() => assertLegacyPreviewConfiguration("api", " legacy-preview ", true), /cannot be indexable/);
   assert.throws(() => assertLegacyPreviewConfiguration("api", "unknown", false), /Unsupported BACKSTAGE_PAGE_MODE/);
 });
