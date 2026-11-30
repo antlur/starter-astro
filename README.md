@@ -185,6 +185,8 @@ Brand tokens describe identity, not component appearance. Change `theme.css` for
 
 Button-style actions share `--theme-radius-button` (default `6px`) through `--ui-radius-button`. Set it in `theme.css` to change the site's buttons together without changing the shape of cards, images, or form fields.
 
+Use **Action** and **Primary Foreground** for filled buttons. **Link** controls action-colored text links and outlined actions on page content without changing those fills or the header and footer foregrounds. If Link is unset, it follows Action. For light button fills, give Link a darker palette value and check it on the actual page background and card surfaces.
+
 ### Local or Backstage design
 
 Choose design ownership in `backstage.config.ts`, independently of `BACKSTAGE_SOURCE`

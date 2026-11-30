@@ -6,6 +6,7 @@
   --theme-color-muted: #536158;
   --theme-color-border: #d9dfd8;
   --theme-color-action: var(--brand-color-primary);
+  --theme-color-link: var(--theme-color-action);
   --theme-color-accent: var(--brand-color-secondary);
   --theme-color-accent-foreground: var(--theme-color-foreground);
   --theme-color-focus: var(--brand-color-accent);
@@ -33,6 +34,7 @@
   --color-muted: var(--theme-color-muted);
   --color-border: var(--theme-color-border);
   --color-action: var(--theme-color-action);
+  --color-link: var(--theme-color-link);
   --color-accent: var(--theme-color-accent);
   --color-accent-foreground: var(--theme-color-accent-foreground);
   --color-focus: var(--theme-color-focus);
