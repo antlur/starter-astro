@@ -9,6 +9,7 @@ import test from "node:test";
 
 import { build } from "astro";
 import { buildLegacyFormPlan } from "../src/lib/backstage/legacy-form-plan";
+import { buildLegacyMigrationPlan } from "../src/lib/backstage/legacy-migration-plan";
 import newsletterManifest from "../src/blocks/newsletter-signup/manifest.json";
 import archiveManifest from "../src/blocks/press-archive/manifest.json";
 
@@ -570,6 +571,195 @@ test("Headless API builds preserve a legacy restaurant's menu, visit, and footer
     assert.deepEqual(menuReads, [dinner.id]);
   } finally {
     globalThis.fetch = originalFetch;
+    for (const [key, value] of previousEnv) restoreEnv(key, value);
+    await rm(outDir, { recursive: true, force: true });
+  }
+});
+
+test("noindex Headless API build renders Garden-shaped converted pages with the selected menu", async () => {
+  const env = {
+    NODE_ENV: "production",
+    BACKSTAGE_SOURCE: "api",
+    BACKSTAGE_PAGE_MODE: "headless",
+    BACKSTAGE_FORM_SUBMISSIONS_ENABLED: "false",
+    BACKSTAGE_API_KEY: "test-api-key",
+    BACKSTAGE_ACCOUNT_ID: "test-account-id",
+    BACKSTAGE_API_URL: "https://garden-conversion-backstage.test/api",
+    SITE_URL: "https://garden.example.test",
+    SITE_INDEXABLE: "false",
+  };
+  const selectedMenuId = "garden-selected-menu";
+  const galleryImageUrl = "https://media.example.test/gallery.jpg";
+  const pageMetadata = [
+    { id: "garden-home", title: "Garden Home", slug: "home", pathname: "/", is_home: true },
+    { id: "garden-menu-page", title: "Garden Menu Page", slug: "menu", pathname: "/menu", is_home: false },
+    { id: "garden-gallery", title: "Garden Gallery Page", slug: "gallery", pathname: "/gallery", is_home: false },
+    { id: "garden-contact", title: "Garden Contact Page", slug: "contact", pathname: "/contact", is_home: false },
+  ] as const;
+  const editablePages = [
+    {
+      id: "garden-home", website_id: "garden-site", pathname: "/", layout_id: null,
+      blocks: { blocks: [
+        { id: "garden-home-hero", type: "hero", data: { content: "Welcome to Garden Cafe", bg_media_id: null, logo_media_id: null } },
+        { id: "garden-home-menu", type: "menu", data: { menu_id: selectedMenuId } },
+      ] },
+    },
+    {
+      id: "garden-menu-page", website_id: "garden-site", pathname: "/menu", layout_id: null,
+      blocks: { blocks: [{ id: "garden-menu-block", type: "menu", data: { menu_id: selectedMenuId } }] },
+    },
+    {
+      id: "garden-gallery", website_id: "garden-site", pathname: "/gallery", layout_id: null,
+      blocks: { blocks: [{ id: "garden-gallery-block", type: "gallery", data: { title: "Garden Gallery", max_columns: 3, media_ids: [101] } }] },
+    },
+    {
+      id: "garden-contact", website_id: "garden-site", pathname: "/contact", layout_id: null,
+      blocks: { blocks: [
+        { id: "garden-contact-hero", type: "hero", data: { content: "Get in touch with Garden Cafe", bg_media_id: null, logo_media_id: null } },
+        {
+          id: "garden-contact-form", type: "contactForm",
+          data: { title: "Contact Garden Cafe", subtitle: "Send us a note.", form_id: "garden-contact", html_id: "garden-contact-form-anchor", stretched: false },
+        },
+      ] },
+    },
+  ];
+  const migration = buildLegacyMigrationPlan(editablePages);
+  assert.deepEqual(migration.report.issues, []);
+  assert.ok(migration.plan, "the Garden-shaped legacy pages should produce a migration plan");
+
+  const apiPages = migration.plan.pages.map((plannedPage) => {
+    const metadata = pageMetadata.find(({ id }) => id === plannedPage.id);
+    assert.ok(metadata, `Expected metadata for converted page ${plannedPage.id}.`);
+    return {
+      ...metadata,
+      settings: null,
+      layout: null,
+      blocks: plannedPage.blocks.map(({ id, type, data }) => {
+        if (type !== "image-gallery") return { id, type, fields: data };
+        // The Headless API expands media IDs into asset objects after saving.
+        const images = data.images as Array<{ image: number }>;
+        assert.deepEqual(images.map(({ image }) => image), [101]);
+        return { id, type, fields: { ...data, images: images.map((img) => ({ ...img, image: { url: galleryImageUrl } })) } };
+      }),
+    };
+  });
+  const blockSlugs = [...new Set(apiPages.flatMap(({ blocks }) => blocks.map(({ type }) => type)))];
+  const installedDefinitions = await Promise.all(blockSlugs.map(async (slug) => {
+    const manifest = JSON.parse(await readFile(path.join(root, "src/blocks", slug, "manifest.json"), "utf8"));
+    return { slug: manifest.slug, registry_identity: manifest.registry_identity, schema: manifest.schema };
+  }));
+  assert.equal(new Set(installedDefinitions.map(({ registry_identity }) => registry_identity)).size, blockSlugs.length);
+
+  const selectedMenu = {
+    id: selectedMenuId,
+    title: "Garden Selected Menu",
+    slug: "garden-selected-menu",
+    published_at: "2026-01-01",
+    pdf_url: "https://media.example.test/menu.pdf",
+    categories: [{
+      id: "garden-signatures",
+      title: "Garden Signatures",
+      items: [{ id: "garden-selected-item", title: "Selected garden tart", price: "12.00" }],
+    }],
+  };
+  const menuReads: string[] = [];
+  const resolvedPaths: string[] = [];
+  const responses: Record<string, unknown> = {
+    "/websites": { data: [{ id: "website-1", app_name: "Garden Cafe" }] },
+    "/websites/website-1/routes": ["/", "/menu", "/menu", "/gallery", "/contact"],
+    "/pages": { data: apiPages },
+    "/navigations": { data: [] },
+    "/locations": { data: [] },
+    "/alerts": { data: [] },
+    "/redirects": { data: [] },
+    "/modules": { data: [{ key: "cms.custom_blocks", enabled: true }] },
+    "/blocks": { data: installedDefinitions },
+    "/forms/garden-contact": { data: {
+      id: "garden-contact",
+      title: "Garden Contact",
+      action: "https://provider.invalid/do-not-submit",
+      fields: [{ id: "message", name: "message", label: "Message", type: "textarea", required: true }],
+    } },
+  };
+
+  const outDir = await mkdtemp(path.join(os.tmpdir(), "starter-garden-menu-conversion-"));
+  const previousFetch = globalThis.fetch;
+  const previousEnv = new Map(Object.keys(env).map((key) => [key, process.env[key]]));
+  Object.assign(process.env, env);
+  globalThis.fetch = (async (input: RequestInfo | URL, options: RequestInit = {}) => {
+    assert.equal(options.method ?? "GET", "GET", "the static build must not submit forms or write to Backstage");
+    const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
+    assert.equal(url.hostname, "garden-conversion-backstage.test", "the build must not contact a real CMS or provider");
+    const key = url.pathname.replace(/^\/api/, "");
+
+    if (key === "/routes/resolve") {
+      assert.deepEqual([...url.searchParams.keys()], ["path"]);
+      const resolvedPath = url.searchParams.get("path");
+      assert.equal(resolvedPath, "/menu/");
+      resolvedPaths.push(resolvedPath);
+      return Response.json({
+        type: "page",
+        data: { id: "garden-menu-page" },
+        meta: { id: "garden-menu-page", type: "page", path: "/menu/" },
+      });
+    }
+
+    if (key === "/menus") {
+      if (url.search === "") {
+        return Response.json({ data: [
+          { id: selectedMenuId, title: selectedMenu.title, slug: selectedMenu.slug, published_at: selectedMenu.published_at },
+          { id: "garden-global-default", title: "Alternate Global Default", slug: "all-day", is_default: true, published_at: "2026-01-01" },
+        ] });
+      }
+      assert.deepEqual([...url.searchParams.entries()].sort(), [
+        ["filter[id]", selectedMenuId],
+        ["include", "categories.items"],
+      ].sort());
+      const id = url.searchParams.get("filter[id]");
+      assert.equal(id, selectedMenuId, "only the menu selected in the converted block should be loaded");
+      menuReads.push(id);
+      return Response.json({ data: [selectedMenu] });
+    }
+
+    assert.equal(url.search, "", `Unexpected query for mocked GET ${key}`);
+    assert.ok(Object.hasOwn(responses, key), `Unexpected mocked Backstage request: ${key}`);
+    return Response.json(responses[key]);
+  }) as typeof fetch;
+
+  try {
+    await build({ root, outDir, logLevel: "silent" });
+    const htmlAt = (pathname: string) => readFile(path.join(outDir, pathname, "index.html"), "utf8");
+    const home = await readFile(path.join(outDir, "index.html"), "utf8");
+    const menuPage = await htmlAt("menu");
+    const galleryPage = await htmlAt("gallery");
+    const contactPage = await htmlAt("contact");
+
+    for (const [pathname, html] of [["/", home], ["/menu/", menuPage], ["/gallery/", galleryPage], ["/contact/", contactPage]]) {
+      assert.match(html, /<meta\b[^>]*name="robots"[^>]*content="noindex,nofollow"/, `${pathname} should remain noindex`);
+    }
+    assert.match(home, /Welcome to Garden Cafe/);
+    assert.match(home, /<h2\b[^>]*class="menu-page__title"[^>]*>Garden Selected Menu<\/h2>/);
+    assert.match(home, /Garden Signatures[\s\S]*Selected garden tart/);
+    assert.doesNotMatch(home, /Alternate Global Default/);
+    assert.match(menuPage, /<h1\b[^>]*>Garden Menu Page<\/h1>/);
+    assert.match(menuPage, /<h2\b[^>]*class="menu-page__title"[^>]*>Garden Selected Menu<\/h2>/);
+    assert.match(menuPage, /Garden Signatures[\s\S]*Selected garden tart/);
+    assert.doesNotMatch(menuPage, /Alternate Global Default/);
+    assert.ok([home, menuPage].every((html) => html.includes(`href="${selectedMenu.pdf_url}"`)));
+    assert.match(galleryPage, /<title>Garden Gallery Page/);
+    assert.ok(galleryPage.includes(`src="${galleryImageUrl}"`));
+    assert.ok(galleryPage.includes("data-gallery-photo"));
+    assert.match(contactPage, /Get in touch with Garden Cafe/);
+    assert.match(contactPage, /<section id="garden-contact-form-anchor" class="contact-form-section"/);
+    const form = footerElements(parseDocument(contactPage), "form")[0];
+    assert.ok(form);
+    assert.equal(form.attribs?.action, undefined);
+    assert.equal(form.attribs?.method, undefined);
+    assert.equal(footerElements(form, "fieldset")[0]?.attribs?.disabled, "");
+    assert.deepEqual(resolvedPaths, ["/menu/"]);
+    assert.deepEqual(menuReads, [selectedMenuId]);
+  } finally {
+    globalThis.fetch = previousFetch;
     for (const [key, value] of previousEnv) restoreEnv(key, value);
     await rm(outDir, { recursive: true, force: true });
   }
