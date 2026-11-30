@@ -263,6 +263,8 @@ export const buildSiteRoutePlan = (
   blueprintRoutes: readonly BlueprintRoute[] = [],
   resolvedRoutes: readonly ResolvedSiteRoute[] = [],
   restaurant = isRestaurantProfile(),
+  singleMenuLandingOnly = import.meta.env?.SITE_SINGLE_MENU_ROUTE === "landing-only"
+    && import.meta.env?.BACKSTAGE_PAGE_MODE !== "legacy-preview",
 ): SiteRoutePlan => {
   const normalizedRoutePaths = content.routePaths.map(normalizeRoutePath);
   const routeCounts = new Map<string, number>();
@@ -424,6 +426,40 @@ export const buildSiteRoutePlan = (
     }
     return (routePathOrder.get(left.path) ?? 0) - (routePathOrder.get(right.path) ?? 0);
   });
+  let omittedMenuDetail: string | undefined;
+  if (restaurant && singleMenuLandingOnly && menuRoutes.length === 2
+    && content.menus.filter(({ isPublished }) => isPublished !== false).length === 1) {
+    const visibleLocations = content.locations.filter(isPublicLocation);
+    const landing = menuRoutes.find(({ path }) => /^\/[^/]+\/$/.test(path));
+    const detail = menuRoutes.find((route) => route !== landing);
+    if (visibleLocations.length === 1 && landing && detail
+      && landing.menu.isPublished === true && detail.menu.id === landing.menu.id && landing.menu.slug
+      && detail.path === landing.path + encodeURIComponent(landing.menu.slug) + "/"
+      && canonicalRoutesByPath.get(landing.path)?.type === "menu"
+      && canonicalRoutesByPath.get(detail.path)?.type === "menu"
+      && [landing, detail].every(({ locationId }) => !locationId || locationId === visibleLocations[0].id)
+      && !cmsPagePaths.has(detail.path)
+      && !applicationPaths.some((path) => normalizeRoutePath(path) === detail.path)
+      && !blueprintRoutes.some(({ path }) => normalizeRoutePath(path) === detail.path)) {
+      const linkUrls = [
+        ...navigationItems.map(({ url }) => url),
+        ...flattenNavigation(content.footerNavigation).map(({ url }) => url),
+        content.site.homeCta?.url,
+        ...content.alerts.map(({ cta_url }) => cta_url),
+      ];
+      // Keep an explicitly linked detail, including absolute and fragment links.
+      if (!linkUrls.some((url) => {
+        if (!url) return false;
+        if (navigationPath(url) === detail.path) return true;
+        if (!URL.canParse(url)) return false;
+        const path = new URL(url).pathname;
+        return path === detail.path || path + "/" === detail.path;
+      })) {
+        omittedMenuDetail = detail.path;
+        menuRoutes = [landing];
+      }
+    }
+  }
   let menuIndexPaths = routePaths.filter((path) =>
     path === "/menu/" && !ownedPaths.has(path) && !cmsPagePaths.has(path) && menuRoutes.length > 0
       && !menuRoutes.some((route) => route.path === path),
@@ -570,6 +606,7 @@ export const buildSiteRoutePlan = (
   const unhandledPaths: string[] = [];
 
   for (const path of routePaths) {
+    if (path === omittedMenuDetail) continue;
     const page = pagesByPath.get(path);
 
     if (page) {

@@ -7,7 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 
-import { build } from "astro";
+import { build, preview } from "astro";
 import { readThemeTokenDeclarations } from "../backstage.theme-tokens";
 import { loadBlockManifests } from "../src/lib/backstage/block-manifests";
 import { buildLegacyFormPlan } from "../src/lib/backstage/legacy-form-plan";
@@ -479,6 +479,95 @@ test("API builds render nested navigation and publish saved redirects", async ()
     globalThis.fetch = previousFetch;
     for (const key of envKeys) restoreEnv(key, previousEnv.get(key));
     await rm(outputDirectory, { recursive: true, force: true });
+  }
+});
+
+test("a Headless restaurant can keep the single menu landing without publishing its duplicate detail", async () => {
+  const outDir = await mkdtemp(path.join(os.tmpdir(), "starter-single-menu-"));
+  const env = {
+    NODE_ENV: "production", ASTRO_TELEMETRY_DISABLED: "1", BACKSTAGE_SOURCE: "api", BACKSTAGE_PAGE_MODE: "headless",
+    BACKSTAGE_SITE_PROFILE: "restaurant", BACKSTAGE_FORM_SUBMISSIONS_ENABLED: "false",
+    BACKSTAGE_API_KEY: "rehearsal-key", BACKSTAGE_ACCOUNT_ID: "rehearsal-account",
+    BACKSTAGE_API_URL: "https://single-menu-backstage.test/api", SITE_URL: "https://single-menu.example.test",
+    SITE_INDEXABLE: "true", SITE_SINGLE_MENU_ROUTE: "",
+  };
+  const previousEnv = new Map(Object.keys(env).map((key) => [key, process.env[key]]));
+  const previousFetch = globalThis.fetch;
+  Object.assign(process.env, env);
+  const home = { id: "home", title: "Home", slug: "home", pathname: "/", is_home: true, blocks: [] };
+  const menu = {
+    id: "dinner", title: "Dinner", slug: "dinner", published_at: "2025-01-01",
+    categories: [{ title: "Entrees", items: [{ title: "House pasta", price: "22" }] }],
+  };
+  const location = { id: "location", slug: "tavern", name: "Tavern", status: "open", menus: [menu] };
+  const data = {
+    "/": { type: "page", data: home, id: home.id },
+    "/menu": { type: "menu", data: menu, id: menu.id, location },
+    "/menu/dinner": { type: "menu", data: menu, id: menu.id, location },
+    "/location": { type: "location", data: location, id: location.id },
+  };
+  const responses: Record<string, unknown> = {
+    "/websites": { data: [{ id: "website", app_name: "Tavern" }] },
+    "/websites/website/routes": Object.keys(data),
+    "/pages": { data: [home] }, "/locations": { data: [location] }, "/menus": { data: [menu] },
+    "/navigations": { data: [] }, "/redirects": { data: [] }, "/alerts": { data: [] },
+  };
+  globalThis.fetch = async (input: RequestInfo | URL, options: RequestInit = {}) => {
+    assert.equal(options.method ?? "GET", "GET");
+    const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
+    assert.equal(url.hostname, "single-menu-backstage.test");
+    const endpoint = url.pathname.replace(/^\/api/, "");
+    if (endpoint === "/routes/resolve") {
+      const pathname = (url.searchParams.get("path") ?? "").replace(/\/$/, "") || "/";
+      const route = data[pathname as keyof typeof data];
+      assert.ok(route, pathname);
+      return Response.json({ ...route, meta: { id: route.id, type: route.type, path: pathname, ...("location" in route && { location }) } });
+    }
+    assert.ok(Object.hasOwn(responses, endpoint), endpoint);
+    return Response.json(responses[endpoint]);
+  };
+
+  try {
+    for (const mode of ["default", "landing-only", "preview"] as const) {
+      process.env.SITE_SINGLE_MENU_ROUTE = mode === "default" ? "" : "landing-only";
+      process.env.SITE_INDEXABLE = mode === "preview" ? "false" : "true";
+      const output = path.join(outDir, mode);
+      await build({ root, outDir: output, logLevel: "silent" });
+      const read = (filename: string) => readFile(path.join(output, filename), "utf8");
+      const landing = await read("menu/index.html");
+      assert.match(landing, /House pasta/);
+      const menuDetail = "menu/dinner/index.html";
+      if (mode === "default") {
+        assert.match(await read(menuDetail), /House pasta/);
+        assert.match(await read("sitemap-0.xml"), /\/menu\/dinner\//);
+        continue;
+      }
+      await assert.rejects(read(menuDetail), { code: "ENOENT" });
+      const locationPage = await read("location/index.html");
+      assert.match(locationPage, /href="\/menu\/"/);
+      assert.doesNotMatch(locationPage + landing + await read("llms.txt"), /\/menu\/dinner\//);
+      if (mode === "preview") {
+        assert.match(landing, /noindex,nofollow/);
+        const server = await preview({ root, outDir: output, logLevel: "silent", server: { host: "127.0.0.1", port: 0 } });
+        try {
+          const origin = `http://127.0.0.1:${server.port}`;
+          assert.equal((await previousFetch(origin + "/menu/")).status, 200);
+          for (const detail of ["/menu/dinner", "/menu/dinner/"]) {
+            assert.equal((await previousFetch(origin + detail, { redirect: "manual" })).status, 404);
+          }
+        } finally {
+          await server.stop();
+        }
+      } else {
+        const sitemap = await read("sitemap-0.xml");
+        assert.match(sitemap, /<loc>https:\/\/single-menu\.example\.test\/menu\/<\/loc>/);
+        assert.doesNotMatch(sitemap, /\/menu\/dinner\//);
+      }
+    }
+  } finally {
+    globalThis.fetch = previousFetch;
+    for (const [key, value] of previousEnv) restoreEnv(key, value);
+    await rm(outDir, { recursive: true, force: true });
   }
 });
 
