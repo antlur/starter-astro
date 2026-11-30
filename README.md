@@ -92,7 +92,7 @@ Legacy Preview is not the new-site setup or migration path. Do not use customer 
 
 The old homepage feature maps to a Card Grid followed by an Image block. An unsafe tile URL, such as a local file, is reported in preflight and left unlinked in the preview; its label and image are preserved.
 
-Before converting a legacy site, save the editable page array from the authenticated Backstage MCP `get-pages-tool` for one website outside the repository. Do not export the public `/pages` response: it can omit saved data. Confirm that the export contains all the website's pages; the MCP list has a result limit. Inspect it locally:
+Before converting a legacy site, use the authenticated Backstage MCP `get-pages-tool` to list one website's pages, then save the editable objects from `get-page-tool` as an array outside the repository. Do not export the public `/pages` response: it can omit saved data. Confirm that the export contains all the website's pages; the MCP list has a result limit. Inspect it locally:
 
 ```bash
 npm run --silent legacy:preflight -- /path/to/editable-pages.json
@@ -110,6 +110,19 @@ npm run --silent legacy:preflight -- --plan /path/to/editable-pages.json > /path
 The plan covers the Hero, Text Editor, Gallery, Image Grid, Contact Form, and Menu families, plus the full Press archive and the supported Campaigner signup embed. It preserves page and block IDs, paths, block and image order, and stored media, form, and menu references without copying related records. The newsletter mapping emits only the provider form ID and optional accessible title, not the legacy HTML. Exit `2` writes only a content-redacted report to stderr and produces no plan. A plan uses portable registry identities, not installed Backstage block IDs, and is not a page update request. Verify ownership and resolve the exact installed definitions before any separate apply step. For an authored menu page, confirm the route resolver still selects the CMS page rather than a generated menu route at the same path. Do not upload the plan as site input or use it to switch a live account.
 
 The editable plan also maps saved single-item specials to Menu Special, and the old homepage feature to Card Grid followed by an optional Image. Unsafe tile destinations remain blockers: review the intended public destination, then replace it or deliberately clear the link on an isolated copy before planning again. Keep the tile copy and image. An explicit full-width legacy hero may carry an old enabled stretch flag; full-width still selects the full-bleed variant. Legacy Video Hero maps one saved video media ID and an optional poster media ID to the existing editable block. Verify both assets in the target account, including poster-only rendering with reduced motion.
+
+To prepare page updates for a **separate staging account**, first copy the raw pages into the staging website, rebind their media, menu, and form references to owned staged records, then sync the pinned Starter block definitions there. Assemble one private input file:
+
+- `website`: `{ id, account: { id } }` from the authenticated staging `GET /api/websites/{website}` response.
+- `pages`: the editable page array reread from staging, with its staged page and website IDs.
+- `definitions`: the `data` array from the authenticated staging `GET /api/blocks` response.
+
+```bash
+umask 077
+npm run --silent legacy:preflight -- --stage-plan /path/to/staging-export.json > /path/to/staged-updates.json
+```
+
+This file-only command checks the account and website IDs, installed registry identities, and manifest compatibility. It emits one complete `update-page-tool` argument object per nonempty page, with the installed definition UUID as each block's `type`. Pages that were already empty are listed without a write. The tool does not contact Backstage, copy relationships, verify that references exist, or check live state. Re-read each target page immediately before a separately approved staging update: the payload replaces the complete block list, so regenerate it after a concurrent edit. Keep these files private. Never use this workflow to switch a live site's renderer in place.
 
 Rehearse legacy forms separately. Capture the public form's visible control metadata without entering or submitting data, then explicitly pair each control with its saved Backstage field ID. The `--form-plan` input contains `formId`, one saved `definition` (for example, the authenticated form-definition response), and an ordered `legacyFields` list. Each legacy item has `fieldId`, `name` (the browser's submission key), `type` (the browser control type), and boolean `required`. Do not include input values, recipients, or credentials. Set `constraints` to the names of any other meaningful attributes, such as `multiple` or `pattern`; those fail planning rather than disappear silently.
 
