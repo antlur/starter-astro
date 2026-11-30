@@ -13,6 +13,7 @@ interface ImportMetaEnv {
   readonly SITE_DEMO_REVIEWS?: string;
   readonly SITE_HEADER_LOGO_SIZE?: string;
   readonly SITE_LOCATION_CARD_DESCRIPTIONS?: string;
+  readonly SITE_LOCATION_ORDER?: string;
 }
 
 interface ImportMeta {

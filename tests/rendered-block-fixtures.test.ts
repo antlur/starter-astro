@@ -678,6 +678,7 @@ test("authored service paths show only eligible public branches, with their link
     NODE_ENV: "production", BACKSTAGE_SOURCE: "api", BACKSTAGE_PAGE_MODE: "headless",
     BACKSTAGE_FORM_SUBMISSIONS_ENABLED: "false", BACKSTAGE_API_KEY: "test-key", BACKSTAGE_ACCOUNT_ID: "test-account-id",
     BACKSTAGE_API_URL: "https://service-options-backstage.test/api", SITE_INDEXABLE: "false", SITE_URL: "https://service.example.test",
+    SITE_LOCATION_ORDER: "unknown, west, west, hidden, unrouted",
   };
   const previousEnv = new Map(Object.keys(env).map((key) => [key, process.env[key]]));
   Object.assign(process.env, env);
@@ -701,7 +702,7 @@ test("authored service paths show only eligible public branches, with their link
   ];
   const options = [
     { id: "order-online", service: "ordering", heading: "Order lunch", expected: [
-      [delivery, "click_to_order", "east", "delivery"], [order, "click_to_order", "west", "pickup"],
+      [order, "click_to_order", "west", "pickup"], [delivery, "click_to_order", "east", "delivery"],
     ] },
     { id: "reservations", service: "reservation", heading: "Book a table", expected: [
       [reservation, "click_to_reserve", "west", undefined],
@@ -717,7 +718,7 @@ test("authored service paths show only eligible public branches, with their link
       blocks: [{ id: "list", type: "locations", fields: { service, heading, layout: "photo-grid", intro: "<p>Choose your branch.</p>" } }],
     })),
   ];
-  const routes = [...pages.map((page) => page.pathname), "/locations/west", "/locations/east", "/locations/hidden"];
+  const routes = [...pages.map((page) => page.pathname), "/locations", "/locations/west", "/locations/east", "/locations/hidden"];
   const responses: Record<string, unknown> = {
     "/websites": { data: [{ id: "site", app_name: "Service Fixture", location_hours_footer: "show" }] },
     "/websites/site/routes": routes,
@@ -738,6 +739,7 @@ test("authored service paths show only eligible public branches, with their link
       const route = url.searchParams.get("path")?.replace(/\/$/, "") || "/";
       const page = pages.find(({ pathname }) => pathname === route);
       if (page) return Response.json({ type: "page", data: { id: page.id }, meta: { id: page.id, type: "page", path: route } });
+      if (route === "/locations") return Response.json({ type: "locations", data: locations, meta: { id: null, type: "locations", path: route } });
       const location = locations.find(({ slug }) => route === `/locations/${slug}`);
       assert.ok(location && routes.includes(route));
       return Response.json({ type: "location", data: location, meta: { id: location.id, type: "location", path: route } });
@@ -748,12 +750,17 @@ test("authored service paths show only eligible public branches, with their link
 
   try {
     await build({ root, outDir, logLevel: "silent" });
+    const branchHeadings = (doc: Parameters<typeof footerElements>[0]) =>
+      footerWithClass([...footerElements(doc, "h2"), ...footerElements(doc, "h3")], "location-card__heading").map(footerText);
+    const locationsPage = parseDocument(await readFile(path.join(outDir, "locations", "index.html"), "utf8"));
+    assert.deepEqual(branchHeadings(footerElements(locationsPage, "main")[0]), ["West", "East"]);
     for (const { id, heading, expected } of options) {
       const html = await readFile(path.join(outDir, id, "index.html"), "utf8");
       assert.match(html, /<meta name="robots" content="noindex,nofollow"/);
       const doc = parseDocument(html);
       const main = footerElements(doc, "main")[0];
       assert.deepEqual(footerElements(main, "h1").map(DomUtils.textContent), [heading]);
+      assert.deepEqual(branchHeadings(main), id === "order-online" ? ["West", "East"] : ["West"]);
       assert.match(DomUtils.textContent(main), /Choose your branch/);
       assert.doesNotMatch(DomUtils.textContent(main), /Hidden|Unrouted/);
       assert.deepEqual(footerElements(main, "form"), []);
@@ -770,6 +777,7 @@ test("authored service paths show only eligible public branches, with their link
       assert.ok(anchors.some(({ href }) => href === "tel:8475550100"));
       const footer = footerElements(doc, "footer")[0];
       assert.ok(footerElements(footer, "section").some(({ attribs }) => attribs?.id === "location"));
+      assert.deepEqual(branchHeadings(footer), ["West", "East"]);
     }
     assert.match(await readFile(path.join(outDir, "delivery", "index.html"), "utf8"), new RegExp(delivery));
   } finally {

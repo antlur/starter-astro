@@ -26,7 +26,14 @@ const services: readonly LocationService[] | undefined = purpose && purpose !== 
   ? purpose === "ordering" && serviceSection ? ["ordering", "delivery"] : [purpose]
   : undefined;
 const showDescriptions = import.meta.env.SITE_LOCATION_CARD_DESCRIPTIONS !== "false" && !condensedVisit && !purpose && section?.layout !== "compact";
-const cards = locations.toSorted((left, right) => left.location.name.localeCompare(right.location.name))
+const preferredSlugs = (import.meta.env.SITE_LOCATION_ORDER ?? "").split(",").map((slug) => slug.trim()).filter(Boolean);
+const rank = (location: SiteLocation) => {
+  const index = preferredSlugs.indexOf(location.slug ?? "");
+  return index < 0 ? preferredSlugs.length : index;
+};
+const cards = locations.toSorted((left, right) =>
+  rank(left.location) - rank(right.location) || left.location.name.localeCompare(right.location.name),
+)
   .flatMap((route) => {
     const menus = !purpose || purpose === "menu" ? menusForLocation(route, menuRoutes, locations) : [];
     if (purpose === "menu" && menus.length === 0) return [];
