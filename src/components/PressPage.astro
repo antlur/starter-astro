@@ -1,5 +1,5 @@
 ---
-import { formatPressDate, type SitePressRelease } from "../lib/backstage/press";
+import { formatPressDate, type PressCoverage, type SitePressRelease } from "../lib/backstage/press";
 import { sanitizeRichText } from "../lib/sanitize-rich-text";
 
 interface Props {
@@ -7,28 +7,46 @@ interface Props {
   releases: SitePressRelease[];
   release?: SitePressRelease;
   indexPath?: string | null;
+  authoredArchive?: {
+    items: PressCoverage[];
+    heading: string;
+    headingId: string;
+    isPrimary: boolean;
+  };
 }
 
-const { kind, releases, release, indexPath = null } = Astro.props;
+const { kind, releases, release, indexPath = null, authoredArchive } = Astro.props;
 const sortedReleases = [...releases].sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
+const isAuthoredArchive = authoredArchive !== undefined;
+const archiveHeading = authoredArchive?.heading.trim() || "Press";
+const archiveHeadingId = authoredArchive?.headingId || "press-title";
+const ArchiveHeading = authoredArchive && !authoredArchive.isPrimary ? "h2" : "h1";
+const ItemHeading = authoredArchive && !authoredArchive.isPrimary ? "h3" : "h2";
+const archiveItems = authoredArchive
+  ? authoredArchive.items.map((item) => ({ item, href: item.sourceUrl, isExternal: true }))
+  : sortedReleases.map((item) => ({ item, href: item.publicPath, isExternal: false }));
 const content = release?.content ? sanitizeRichText(release.content) : "";
 ---
 
-<section class="press-page" aria-labelledby="press-title">
+<section class="press-page" aria-labelledby={kind === "index" ? archiveHeadingId : "press-title"}>
   {kind === "index" ? (
     <>
       <header class="press-page__header">
-        <p class="press-page__eyebrow">News &amp; recognition</p>
-        <h1 id="press-title">Press</h1>
+        {!isAuthoredArchive && <p class="press-page__eyebrow">News &amp; recognition</p>}
+        <ArchiveHeading id={archiveHeadingId}>{archiveHeading}</ArchiveHeading>
       </header>
-      {sortedReleases.length > 0 ? (
+      {archiveItems.length > 0 ? (
         <div class="press-list">
-          {sortedReleases.map((item) => (
-            <article class="press-item">
+          {archiveItems.map(({ item, href, isExternal }) => (
+            <article class:list={["press-item", !item.imageUrl && "press-item--without-image"]}>
               {item.imageUrl && <img src={item.imageUrl} alt={item.imageAlt || item.title} width={item.imageWidth ?? 1200} height={item.imageHeight ?? 900} loading="lazy" decoding="async" />}
               <div class="press-item__content">
                 <p class="press-item__meta">{item.source} <span aria-hidden="true">·</span> <time datetime={item.publishedAt}>{formatPressDate(item.publishedAt)}</time></p>
-                <h2>{item.publicPath ? <a href={item.publicPath}>{item.title}</a> : item.title}</h2>
+                <ItemHeading>{href ? (
+                  isExternal
+                    ? <a href={href} target="_blank" rel="noopener noreferrer">{item.title}<span class="sr-only"> (opens in a new tab)</span></a>
+                    : <a href={href}>{item.title}</a>
+                ) : item.title}</ItemHeading>
                 {item.excerpt && <p>{item.excerpt}</p>}
               </div>
             </article>
@@ -90,6 +108,11 @@ const content = release?.content ? sanitizeRichText(release.content) : "";
     font-size: clamp(2.4rem, 5vw, 4rem);
   }
 
+  .press-page__header > h2 {
+    margin: 0;
+    font-size: clamp(2.4rem, 5vw, 4rem);
+  }
+
   .press-list {
     display: grid;
     gap: 1.25rem;
@@ -102,6 +125,10 @@ const content = release?.content ? sanitizeRichText(release.content) : "";
     gap: clamp(1.25rem, 4vw, 2.5rem);
     padding-block: 1.25rem;
     border-bottom: 1px solid var(--color-border);
+  }
+
+  .press-item--without-image {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .press-item > img,
@@ -118,18 +145,25 @@ const content = release?.content ? sanitizeRichText(release.content) : "";
     margin: 0 0 0.6rem;
   }
 
-  .press-item h2 {
+  .press-item h2,
+  .press-item h3 {
     margin: 0;
     font-size: clamp(1.25rem, 2.4vw, 1.75rem);
   }
 
-  .press-item h2 a {
+  .press-item h3 {
+    font-family: var(--font-display);
+    line-height: 1.1;
+    text-wrap: balance;
+  }
+
+  .press-item :is(h2, h3) a {
     color: var(--color-ink);
     text-decoration: none;
     text-underline-offset: 0.2em;
   }
 
-  .press-item h2 a:hover {
+  .press-item :is(h2, h3) a:hover {
     color: var(--color-accent-strong);
     text-decoration: underline;
   }

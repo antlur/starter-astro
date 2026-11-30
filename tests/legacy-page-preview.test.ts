@@ -59,6 +59,18 @@ const legacyPage = (pathname: string, blocks: unknown[]) => ({
   pathname, is_home: pathname === "/", blocks,
 });
 
+test("adapts the full legacy press archive without trusting embedded article records", () => {
+  const [page] = normalizeLegacyPreviewPages([legacyPage("/press", [{
+    id: "press-1", block: "press",
+    data: { title: "In the Press", show_all_articles: "1", articles: [{ id: "not-from-account-read" }] },
+  }])]);
+  assert.deepEqual(page.blocks, [{ id: "press-1", type: "press-archive", fields: { heading: "In the Press" } }]);
+
+  assert.throws(() => normalizeLegacyPreviewPages([legacyPage("/press", [{
+    id: "press-1", block: "press", data: { show_all_articles: false, articles: [{ press_id: "id-1" }] },
+  }])]), /show_all_articles.*curated/);
+});
+
 test("maps legacy hero-video media and poster arrays to the existing Video Hero block", () => {
   const rawPages = [legacyPage("/", [{
     id: "hero-video",

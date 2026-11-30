@@ -1,0 +1,23 @@
+---
+import PressPage from "../../components/PressPage.astro";
+import type { HeadlessBlock } from "../../lib/backstage/content";
+
+interface Props {
+  block: HeadlessBlock;
+  isPrimary: boolean;
+}
+
+const { block, isPrimary } = Astro.props;
+const heading = typeof block.fields.heading === "string" ? block.fields.heading.trim() : "";
+---
+
+<PressPage
+  kind="index"
+  releases={[]}
+  authoredArchive={{
+    items: block.pressArchive ?? [],
+    heading: heading || "Press",
+    headingId: `press-archive-${block.id}-heading`,
+    isPrimary,
+  }}
+/>

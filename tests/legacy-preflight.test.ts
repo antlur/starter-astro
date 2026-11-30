@@ -41,6 +41,16 @@ test("reports named layout templates and does not treat object prototypes as ren
   assert.deepEqual(report.issues.map(({ code }) => code), ["assigned-layout", "unsupported-block"]);
 });
 
+test("recognizes a full press archive but flags curated content rather than broadening publication", () => {
+  const report = legacyPreflight([page("/press", [
+    { id: "all", type: "press", data: { title: "Press", show_all_articles: true } },
+    { id: "selected", type: "press", data: { show_all_articles: false } },
+  ])]);
+  assert.deepEqual(report.issues, [{
+    code: "unsupported-configuration", pathname: "/press", blockId: "selected", blockType: "press", field: "show_all_articles",
+  }]);
+});
+
 test("rejects rendered rather than editable shapes, ambiguous sites, and duplicate pages", () => {
   assert.throws(() => legacyPreflight([]), /editable page array/);
   assert.throws(() => legacyPreflight([{ id: "home", pathname: "/", blocks: [] }]), /rendered public pages endpoint/);

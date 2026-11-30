@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { normalizePressRelease, normalizePublicPressReleases, selectFeaturedPress, selectRecentPress } from "../src/lib/backstage/press";
+import { normalizePressArchive, normalizePressRelease, normalizePublicPressReleases, selectFeaturedPress, selectRecentPress } from "../src/lib/backstage/press";
 
 test("normalizes Backstage press fields and rejects unsafe links or media", () => {
   const press = normalizePressRelease({
@@ -42,6 +42,22 @@ test("only normalizes press records with a canonical public detail route", () =>
 
   assert.deepEqual(releases.map(({ slug, publicPath }) => [slug, publicPath]), [
     ["community-supper", "/press/community-supper/"],
+  ]);
+});
+
+test("the archive keeps dated coverage without routes and rejects unsafe publisher URLs", () => {
+  const article = { id: "first", slug: null, source: "Neighborhood Journal", title: "Story", url: "https://press.example.test/story" };
+  const archive = normalizePressArchive([
+    { ...article, published_at: "2024-01-01" },
+    { ...article, id: "second", slug: "", published_at: "2024-02-01", url: "javascript:alert(1)" },
+    { ...article, id: "credentials", published_at: "2024-02-15", url: "https://user:secret@press.example.test/story" },
+    { ...article, id: "scheduled", published_at: "2024-03-01" },
+    { ...article, id: "undated", published_at: null },
+  ], Date.parse("2024-02-20"));
+  assert.deepEqual(archive.map(({ id, sourceUrl }) => [id, sourceUrl]), [
+    ["credentials", null],
+    ["second", null],
+    ["first", "https://press.example.test/story"],
   ]);
 });
 

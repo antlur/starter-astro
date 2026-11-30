@@ -34,7 +34,7 @@ const mediaKey = (value: unknown): string | null => {
   return null;
 };
 
-const isEnabled = (value: unknown): boolean =>
+export const isLegacyEnabled = (value: unknown): boolean =>
   value === true || value === 1 || value === "1" || value === "true";
 
 const reservedLegacyAnchorIds = new Set<string>(sharedPageFragments);
@@ -43,6 +43,7 @@ interface LegacyBlockContract {
   target: string;
   fields: readonly string[];
   singleMedia?: readonly string[];
+  requiredEnabled?: string;
 }
 
 const galleryContract = { target: "image-gallery", fields: ["title", "max_columns", "media_ids"] };
@@ -63,6 +64,7 @@ const legacyBlockContracts: Readonly<Record<string, LegacyBlockContract>> = {
     singleMedia: ["media"],
   },
   events_latest: { target: "upcoming-events", fields: ["title", "count"] },
+  press: { target: "press-archive", fields: ["title", "show_all_articles"], requiredEnabled: "show_all_articles" },
   form: formContract,
   contactForm: formContract,
 };
@@ -89,6 +91,9 @@ const mapLegacyBlock = (
   }
   const target = contract.target;
   const describeBlock = `Legacy page ${pagePath} block "${type}" (${id})`;
+  if (contract.requiredEnabled && !isLegacyEnabled(data[contract.requiredEnabled])) {
+    throw new Error(`${describeBlock} requires ${contract.requiredEnabled} to be enabled; curated article lists are not supported.`);
+  }
   const mediaFor = (
     field: string,
     validate: (value: unknown) => string | null,
@@ -150,7 +155,7 @@ const mapLegacyBlock = (
       return {
         id,
         type: target,
-        variant: isEnabled(data.full_width) ? "full-bleed-image" : null,
+        variant: isLegacyEnabled(data.full_width) ? "full-bleed-image" : null,
         fields: {
           heading: "",
           body: text(data.content),
@@ -218,8 +223,8 @@ const mapLegacyBlock = (
           body: text(data.content),
           image,
           imageAlt: mediaAltText(image),
-          image_position: isEnabled(data.media_on_right) ? "right" : "left",
-          section_width: isEnabled(data.full_width) ? "full-width" : "standard",
+          image_position: isLegacyEnabled(data.media_on_right) ? "right" : "left",
+          section_width: isLegacyEnabled(data.full_width) ? "full-width" : "standard",
           cta_label: text(data.cta_label),
           cta_url: text(data.cta_url),
         },
@@ -236,6 +241,8 @@ const mapLegacyBlock = (
         },
       };
     }
+    case "press":
+      return { id, type: target, fields: { heading: text(data.title) } };
     case "form":
     case "contactForm": {
       const form = isRecord(data.form) ? data.form : {};
