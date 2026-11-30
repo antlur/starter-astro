@@ -39,6 +39,10 @@ const mediaKey = (value: unknown): string | null => {
 export const isLegacyEnabled = (value: unknown): boolean =>
   value === true || value === 1 || value === "1" || value === "true";
 
+export const legacyVideoHeroFields = (video: unknown, poster: unknown): RecordValue => ({
+  eyebrow: "", heading: "", body: "", video, poster,
+});
+
 interface LegacyBlockContract {
   target: string;
   fields: readonly string[];
@@ -272,17 +276,7 @@ const mapLegacyBlock = (
     case "hero-video": {
       const video = singleMediaFor("media", safeVideoUrl, "a supported video", true);
       const poster = singleMediaFor("poster", safeImageUrl, "a poster image", false);
-      return {
-        id,
-        type: target,
-        fields: {
-          eyebrow: "",
-          heading: "",
-          body: "",
-          video,
-          poster,
-        },
-      };
+      return { id, type: target, fields: legacyVideoHeroFields(video, poster) };
     }
     case "nonnopinos:home_feature":
       return mapLegacyHomeFeature(id, data, (field) => singleMediaFor(field, safeImageUrl, "a featured image", false));

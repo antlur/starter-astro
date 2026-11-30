@@ -210,6 +210,37 @@ test("converts a full-width hero, homepage feature and nightly specials into edi
   ]);
 });
 
+test("maps raw video hero media and poster IDs without changing the block or its order", () => {
+  const result = buildLegacyMigrationPlan([page("home", "/", [
+    block("video", "hero-video", { media: ["121"], poster: [122] }),
+    block("copy", "textEditor", { content: "<p>Visit us.</p>" }),
+    block("poster-optional", "hero-video", { media: 123, poster: [] }),
+  ])]);
+  assert.deepEqual(result.report.issues, []);
+  assert.deepEqual(result.plan?.pages[0].blocks.map(({ id }) => id), ["video", "copy", "poster-optional"]);
+  assert.deepEqual(mapped(result.plan!, "video"), {
+    id: "video", type: "video-hero", registryIdentity: "starter-astro:video-hero@1",
+    data: { eyebrow: "", heading: "", body: "", video: "121", poster: 122 },
+  });
+  assert.deepEqual(mapped(result.plan!, "poster-optional").data, { eyebrow: "", heading: "", body: "", video: 123, poster: null });
+});
+
+test("blocks missing, ambiguous, or rendered video hero assets without logging their values", () => {
+  for (const [field, data, code] of [
+    ["media", {}, "invalid-value"],
+    ["media", { media: [] }, "invalid-value"],
+    ["media", { media: [0] }, "invalid-value"],
+    ["media", { media: [1, 2] }, "multiple-media"],
+    ["media", { media: [{ id: 1, url: "https://private.invalid/video.mp4" }] }, "invalid-value"],
+    ["poster", { media: 1, poster: [2, 3] }, "multiple-media"],
+    ["poster", { media: 1, poster: "https://private.invalid/poster.jpg" }, "invalid-value"],
+  ] as const) {
+    const result = rejected([page("home", "/", [block("video", "hero-video", data)])]);
+    assert.deepEqual(result.report.issues, [{ pathname: "/", blockId: "video", blockType: "hero-video", code, field }]);
+    assert.doesNotMatch(JSON.stringify(result), /private\.invalid/);
+  }
+});
+
 test("reports unpublishable home feature links, fields and derived IDs instead of dropping content", () => {
   const unsafeLink = rejected([page("home", "/", [block("feature", "nonnopinos:home_feature", {
     box_2_text: "Catering", box_2_url: "file:///private/local-catering-menu.pdf",
