@@ -145,15 +145,15 @@ test("Astro renders editorial fixtures accessibly and shares sanitized rich-text
     assert.match(firstPostLink, /<img\b[^>]*alt=""/);
 
     const embeddedMenu = firstTag(html, /<section\b[^>]*class="menu-page menu-page--embedded"[^>]*>/, "embedded menu");
-    assert.match(embeddedMenu, attributePattern("aria-labelledby", "menu-title-fixture-menu"));
-    assert.match(html, /<h2\b[^>]*id="menu-title-fixture-menu"[^>]*>All Day<\/h2>/);
-    assert.match(html, /<h3\b[^>]*id="menu-category-fixture-menu-0-title"[^>]*>Coffee<\/h3>/);
+    assert.match(embeddedMenu, attributePattern("aria-label", "All Day"));
+    assert.match(html, /<h2\b[^>]*class="menu-page__title"[^>]*>All Day<\/h2>/);
+    assert.match(html, /<h3\b[^>]*class="menu-category__title"[^>]*>Coffee<\/h3>/);
     const categoryNav = html.match(/<nav\b(?=[^>]*data-menu-category-nav)(?=[^>]*aria-label="Menu categories")[^>]*>([\s\S]*?)<\/nav>/)?.[1];
     assert.ok(categoryNav, "the embedded menu should render its category navigation");
     assert.deepEqual([...categoryNav.matchAll(/href="#([^"]+)"/g)].map(([, id]) => id), [
-      "menu-category-fixture-menu-0", "menu-category-fixture-menu-1",
+      "coffee", "pastries",
     ]);
-    assert.match(html, /<section\b[^>]*id="menu-category-fixture-menu-1"/);
+    assert.match(html, /<section\b[^>]*id="pastries"/);
     assert.match(html, /<h4\b[^>]*>Slow drip coffee<\/h4>/);
     assert.match(html, /Bright, balanced, and brewed fresh throughout the morning\./);
     assert.match(html, /\$3\.50/);
@@ -367,6 +367,9 @@ test("renders the global Location & Hours policy without duplicating authored or
     assert.equal(footerWithClass(footerElements(legacyHome, "section"), "location-hours").length, 1);
     assert.equal(footerWithClass(footerElements(legacyHome, "section"), "location-directory--visit-panel").length, 0);
     assert.equal(footerWithClass(footerElements(legacyAbout, "section"), "location-hours").length, 1);
+    for (const page of [legacyHome, legacyAbout]) {
+      assert.equal(footerElements(page, "section").filter((section) => section.attribs?.id === "location").length, 1);
+    }
     await legacy.cleanup();
 
     const shown = await buildLocationFooterFixture("location-footer-show");
@@ -374,6 +377,7 @@ test("renders the global Location & Hours policy without duplicating authored or
     const shownAbout = await shown.read("about/index.html");
     const shownLocation = await shown.read("location/index.html");
     const shownHomePanels = footerWithClass(footerElements(shownHome, "section"), "location-directory--visit-panel");
+    assert.equal(shownHomePanels[0]?.attribs?.id, "location");
     assert.equal(shownHomePanels.length, 1);
     const [shownHomePanel] = shownHomePanels;
     assert.ok(shownHomePanel);

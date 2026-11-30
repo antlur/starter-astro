@@ -22,9 +22,10 @@ import type { HeadlessBlock } from "../lib/backstage/content";
 interface Props {
   block: HeadlessBlock;
   isPrimary?: boolean;
+  menuCategoryIds?: string[];
 }
 
-const { block, isPrimary = false } = Astro.props;
+const { block, isPrimary = false, menuCategoryIds } = Astro.props;
 const registry = {
   hero: Hero,
   "contact-form": ContactForm,
@@ -53,4 +54,4 @@ if (!Component) {
 }
 ---
 
-<Component block={block} isPrimary={isPrimary} />
+<Component block={block} isPrimary={isPrimary} menuCategoryIds={menuCategoryIds} />
