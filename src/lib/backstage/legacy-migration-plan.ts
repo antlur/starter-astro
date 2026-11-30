@@ -28,9 +28,10 @@ function acceptsTunes(type: string, data: Record<string, unknown>, tunes: unknow
   if (isEmpty(tunes)) return true;
 
   // The legacy Hero consumes full_width from data, not the stale Editor.js tune.
-  return type === "hero" && data.full_width != null && isRecord(tunes) && Object.keys(tunes).length === 1
+  return type === "hero" && isRecord(tunes) && Object.keys(tunes).length === 1
     && isRecord(tunes.FullWidthTune) && Object.keys(tunes.FullWidthTune).length === 1
-    && typeof tunes.FullWidthTune.fullWidth === "boolean";
+    && typeof tunes.FullWidthTune.fullWidth === "boolean"
+    && (tunes.FullWidthTune.fullWidth === false || data.full_width != null);
 }
 
 export function buildLegacyMigrationPlan(source: unknown) {
