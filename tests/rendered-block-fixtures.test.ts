@@ -902,6 +902,88 @@ test("authored service paths show only eligible public branches, with their link
   }
 });
 
+test("authored waitlist page renders its empty state without public location routes", async () => {
+  const outDir = await mkdtemp(path.join(os.tmpdir(), "starter-service-empty-state-"));
+  const originalFetch = globalThis.fetch;
+  const env = {
+    NODE_ENV: "production", BACKSTAGE_SOURCE: "api", BACKSTAGE_PAGE_MODE: "headless",
+    BACKSTAGE_FORM_SUBMISSIONS_ENABLED: "false", BACKSTAGE_API_KEY: "test-key", BACKSTAGE_ACCOUNT_ID: "test-account-id",
+    BACKSTAGE_API_URL: "https://empty-waitlist-backstage.test/api", SITE_INDEXABLE: "false", SITE_URL: "https://empty-waitlist.example.test",
+  };
+  const previousEnv = new Map(Object.keys(env).map((key) => [key, process.env[key]]));
+  Object.assign(process.env, env);
+
+  const heading = "Join the waitlist";
+  const intro = "<p>We are preparing the next waitlist location.</p>";
+  const emptyMessage = "No locations are currently available to join the waitlist.";
+  const home = { id: "home", title: "Home", slug: "home", pathname: "/", is_home: true, blocks: [] };
+  const waitlistPage = {
+    id: "waitlist", title: "Waitlist", slug: "waitlist", pathname: "/waitlist", is_home: false,
+    blocks: [{ id: "waitlist-locations", type: "locations", fields: {
+      service: "waitlist", heading, intro, layout: "photo-grid",
+    } }],
+  };
+  const hiddenLocation = {
+    id: "hidden", name: "Hidden", slug: "hidden", status: "open", is_public: false,
+    address: "5 Main Street", city: "Example City", state: "IL", zip: "60173", phone: "847-555-0100",
+    map_link: "https://maps.example.test/hidden", waitlist_links: [],
+  };
+  const pages = [home, waitlistPage];
+  const routes = ["/", "/waitlist", "/locations", "/locations/hidden"];
+  const responses: Record<string, unknown> = {
+    "/websites": { data: [{ id: "site", app_name: "Empty Waitlist Fixture", location_hours_footer: "show" }] },
+    "/websites/site/routes": routes,
+    "/pages": { data: pages },
+    "/blocks": { data: [locationsManifest] },
+    "/locations": { data: [hiddenLocation] },
+    "/modules": { data: [{ key: "cms.custom_blocks", enabled: true }] },
+    "/alerts": { data: [] },
+    "/navigations": { data: [] },
+    "/redirects": { data: [] },
+  };
+  globalThis.fetch = (async (input: RequestInfo | URL, options: RequestInit = {}) => {
+    assert.equal(options.method ?? "GET", "GET");
+    const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
+    assert.equal(url.hostname, "empty-waitlist-backstage.test", "no provider or other external requests");
+    const key = url.pathname.replace(/^\/api/, "");
+    if (key === "/routes/resolve") {
+      const route = url.searchParams.get("path")?.replace(/\/$/, "") || "/";
+      const page = pages.find(({ pathname }) => pathname === route);
+      if (page) return Response.json({ type: "page", data: { id: page.id }, meta: { id: page.id, type: "page", path: route } });
+      if (route === "/locations") return Response.json({ type: "locations", data: [hiddenLocation], meta: { id: null, type: "locations", path: route } });
+      assert.equal(route, "/locations/hidden");
+      return Response.json({ type: "location", data: hiddenLocation, meta: { id: hiddenLocation.id, type: "location", path: route } });
+    }
+    assert.ok(Object.hasOwn(responses, key), `Unexpected mocked Backstage request: ${key}`);
+    return Response.json(responses[key]);
+  }) as typeof fetch;
+
+  try {
+    await build({ root, outDir, logLevel: "silent" });
+    const html = await readFile(path.join(outDir, "waitlist", "index.html"), "utf8");
+    assert.match(html, /<meta name="robots" content="noindex,nofollow"/);
+    const doc = parseDocument(html);
+    const main = footerElements(doc, "main")[0];
+    assert.ok(main);
+    assert.deepEqual(footerElements(main, "h1").map(footerText), [heading], "the authored block heading should be the single page heading");
+    const directory = footerWithClass(footerElements(main, "section"), "location-directory--photo-grid")[0];
+    assert.ok(directory, "the authored Locations block should render without a public location route");
+    assert.deepEqual(footerElements(directory, "h1").map(footerText), [heading]);
+    assert.deepEqual(footerWithClass(footerElements(directory, "div"), "location-directory__description").map(footerText), [
+      "We are preparing the next waitlist location.",
+    ]);
+    assert.deepEqual(footerWithClass(footerElements(directory, "p"), "location-directory__empty").map(footerText), [emptyMessage]);
+    assert.equal(footerWithClass(footerElements(directory, "article"), "location-card").length, 0);
+    assert.deepEqual(footerElements(directory, "a"), []);
+    assert.deepEqual(footerElements(directory, "form"), []);
+    assert.doesNotMatch(footerText(directory), /Hidden/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const [name, value] of previousEnv) restoreEnv(name, value);
+    await rm(outDir, { recursive: true, force: true });
+  }
+});
+
 test("noindex Headless API build renders Garden-shaped converted pages with the selected menu", async () => {
   const env = {
     NODE_ENV: "production",
