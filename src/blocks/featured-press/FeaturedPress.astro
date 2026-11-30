@@ -21,7 +21,7 @@ const featuredRelease = selectedRelease?.publicPath
   ? { release: selectedRelease, href: selectedRelease.publicPath }
   : null;
 const meta = featuredRelease ? [{
-  tone: "accent" as const,
+  tone: "strong" as const,
   parts: [
     { text: featuredRelease.release.source },
     { text: " · ", hidden: true },

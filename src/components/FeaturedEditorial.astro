@@ -8,7 +8,7 @@ interface MetaPart {
 }
 
 interface MetaLine {
-  tone: "accent" | "muted";
+  tone: "strong" | "muted";
   parts: MetaPart[];
 }
 
@@ -169,8 +169,8 @@ const ItemHeading = heading ? "h3" : HeadingTag;
     margin: 0;
   }
 
-  .featured-editorial__meta-line--accent {
-    color: var(--theme-color-action);
+  .featured-editorial__meta-line--strong {
+    color: var(--theme-color-foreground);
     font-weight: 750;
   }
 

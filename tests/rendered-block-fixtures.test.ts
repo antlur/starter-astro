@@ -284,6 +284,25 @@ test("Astro renders editorial fixtures accessibly and shares sanitized rich-text
     assert.match(contactStyles, /(?:^|})\s*\.rich-text__button\s*\{[^}]*background:\s*var\(--theme-color-action\)/s);
     assert.match(contactStyles, /(?:^|})\s*\.rich-text__image\s*\{[^}]*max-width:\s*100%[^}]*height:\s*auto/s);
 
+    const editorialPages = await Promise.all(["events", "events/community-supper", "press", "menu"]
+      .map((slug) => readFile(path.join(outputDirectory, slug, "index.html"), "utf8")));
+    const editorialDocuments = [html, ...editorialPages].map((page) => parseDocument(page));
+    const editorialStylesheets = new Set(editorialDocuments.flatMap((doc) => footerElements(doc, "link")
+      .filter(({ attribs }) => attribs?.rel === "stylesheet").map(({ attribs }) => attribs!.href)));
+    const editorialStyles = [
+      ...editorialDocuments.flatMap((doc) => footerElements(doc, "style").map(DomUtils.textContent)),
+      ...await Promise.all([...editorialStylesheets].map((href) => readFile(path.join(outputDirectory, href), "utf8"))),
+    ].join("\n");
+    // Metadata remains readable even when sites choose a light background for filled actions.
+    for (const [selector, role] of [
+      ["event-list__date", "foreground"], ["event-detail__date", "foreground"], ["upcoming-events__date", "foreground"],
+      ["featured-editorial__meta-line--strong", "foreground"], ["press-item__meta", "muted"],
+      ["recent-press__meta", "muted"], ["menu-item__subtitle", "muted"], ["media-text__subheading", "foreground"],
+    ]) {
+      assert.match(editorialStyles, new RegExp(`\\.${selector}\\b[^{}]*\\{[^}]*\\bcolor:\\s*var\\(--theme-color-${role}\\)`));
+    }
+    assert.match(editorialStyles, /\.upcoming-events__tickets\b[^{}]*\{[^}]*background:\s*var\(--color-accent-strong\)/);
+
     const primaryNavigation = firstTag(html, /<nav\b[^>]*aria-label="Primary navigation"[^>]*>[\s\S]*?<\/nav>/, "primary navigation");
     assert.doesNotMatch(primaryNavigation, /__qa\/rendered-blocks/, "the internal QA page must not enter visible navigation");
     assert.match(primaryNavigation, /href="\/menu\/all-day\/">All Day<\/a>/);

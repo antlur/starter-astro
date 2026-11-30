@@ -23,7 +23,7 @@ const featuredEvent = selectedEvent?.publicPath
 const schedule = featuredEvent ? eventScheduleLabels(featuredEvent.event) : null;
 const meta = featuredEvent && schedule ? [
   {
-    tone: "accent" as const,
+    tone: "strong" as const,
     parts: [
       { text: schedule.startDate, datetime: featuredEvent.event.startTime },
       ...(schedule.endDate ? [

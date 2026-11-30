@@ -86,13 +86,15 @@ const content = release?.content ? sanitizeRichText(release.content) : "";
 
   .press-page__eyebrow,
   .press-item__meta {
-    color: var(--color-accent-strong);
     font-size: 0.82rem;
     font-weight: 700;
   }
 
+  .press-item__meta { color: var(--theme-color-muted); }
+
   .press-page__eyebrow {
     margin: 0 0 0.8rem;
+    color: var(--color-accent-strong);
     text-transform: uppercase;
   }
 
