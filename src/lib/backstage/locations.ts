@@ -25,6 +25,7 @@ export interface SiteSpecialHours {
 export interface SiteLocationHourGroup {
   label: string | null;
   hours: SiteLocationHours[];
+  notes?: string;
 }
 
 export interface SiteLocationPostalAddress {
@@ -218,10 +219,15 @@ const normalizeHourGroups = (value: unknown, legacyHours: SiteLocationHours[]): 
     if (!isRecord(group) || !Array.isArray(group.days)) return [];
     const hours = normalizeLocationHours(group.days);
     const label = typeof group.label === "string" ? optionalString(group.label) : null;
-    return hours.length ? [{ label, hours }] : [];
+    const notes = typeof group.notes === "string" ? group.notes.trim() : "";
+    return hours.length || notes ? [{ label, hours, ...(notes ? { notes } : {}) }] : [];
   });
-  return groups.length ? groups : legacyHours.length ? [{ label: null, hours: legacyHours }] : [];
+  if (groups.some(({ hours }) => hours.length) || !legacyHours.length) return groups;
+  return [...groups, { label: null, hours: legacyHours }];
 };
+
+export const hasLocationSchedule = ({ hourGroups, hours, specialHours }: SiteLocation): boolean =>
+  Boolean(hourGroups?.some((group) => group.hours.length || group.notes) || hours.length || specialHours?.length);
 
 const locationAddressLines = (value: Record<string, unknown>): string[] => {
   const cityRegion = [optionalString(value.city), optionalString(value.state)].filter(Boolean).join(", ");

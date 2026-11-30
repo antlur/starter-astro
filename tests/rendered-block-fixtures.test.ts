@@ -454,10 +454,10 @@ test("Headless API builds preserve a legacy restaurant's menu, visit, and footer
     id: "location-id", name: "Tavern", slug: "tavern", status: "open", menus: [dinnerSummary, brunchSummary],
     address: "5 Main Street", city: "Example City", state: "IL", zip: "60173", phone: "847-555-0100",
     map_link: directionsUrl, loyalty_url: loyaltyUrl, ordering_links: [], waitlist_links: [],
-    hours: [{ days: [
+    hours: [{ label: "Regular Hours", notes: " Ask inside for parking <validation>. ", days: [
       { day: "Monday", openTime: "11:00", closeTime: "00:00" },
       { day: "Friday", openTime: "11:00", closeTime: "01:00" },
-    ] }],
+    ] }, { label: "Patio", notes: "Reopens in spring.", days: [] }],
   };
   const resolutions = new Map<string, unknown>([
     ["/", { type: "page", data: home, meta: { id: "home", type: "page", path: "/" } }],
@@ -571,6 +571,13 @@ test("Headless API builds preserve a legacy restaurant's menu, visit, and footer
     assert.match(visit, /5 Main Street/);
     assert.match(visit, /11 AM - 12 AM/);
     assert.match(visit, /11 AM - 1 AM/);
+    assert.match(visit, /Ask inside for parking &lt;validation&gt;\./);
+    const visitNoteGroups = footerWithClass(footerElements(parseDocument(visit), "div"), "schedule-group");
+    assert.deepEqual(visitNoteGroups.map((group) => footerElements(group, "p").map(footerText)), [
+      ["Ask inside for parking <validation>."], ["Reopens in spring."],
+    ]);
+    assert.equal(footerElements(visitNoteGroups[1], "dl").length, 0);
+    assert.ok(jsonLdDocuments(visit).every((schema) => !JSON.stringify(schema).includes("parking")));
     assert.ok(linksIn(visit).includes(loyaltyUrl));
     assert.ok(linksIn(visit).includes(directionsUrl));
     assert.ok(linksIn(visit).includes("tel:8475550100"));
@@ -1486,6 +1493,7 @@ test("renders the global Location & Hours policy without duplicating authored or
     assert.equal(footerWithClass(footerElements(legacyAbout, "section"), "location-hours").length, 1);
     for (const page of [legacyHome, legacyAbout]) {
       assert.equal(footerElements(page, "section").filter((section) => section.attribs?.id === "location").length, 1);
+      assert.deepEqual(footerWithClass(footerElements(page, "p"), "schedule-group__notes").map(footerText), ["Ask inside about parking validation."]);
       assert.equal(footerWithClass(footerElements(footerElements(page, "footer")[0], "section"), "call-to-action").length, 0);
       assert.equal(footerWithClass(footerElements(footerElements(page, "footer")[0], "section"), "image-link-grid--logo-row").length, 0);
     }
@@ -1503,6 +1511,9 @@ test("renders the global Location & Hours policy without duplicating authored or
     assert.equal(shownHomePanel.parent?.name, "footer");
     assert.ok(footerElements(shownHomePanel, "address").length > 0);
     assert.ok(footerElements(shownHomePanel, "dl").length > 0);
+    for (const page of [shownHome, shownAbout, shownLocation]) {
+      assert.deepEqual(footerWithClass(footerElements(page, "p"), "schedule-group__notes").map(footerText), ["Ask inside about parking validation."]);
+    }
     assert.ok(footerElements(shownHomePanel, "a").some((link) => link.attribs?.href === "/location/"));
     assert.deepEqual(menuLinks(shownHomePanel), [], "The shared footer is for visit details, not menu navigation.");
     assert.equal(footerWithClass(footerElements(shownHome, "section"), "location-hours").length, 0);
@@ -1518,6 +1529,7 @@ test("renders the global Location & Hours policy without duplicating authored or
     assert.equal(footerWithClass(footerElements(hiddenHome, "section"), "location-directory--visit-panel").length, 0);
     assert.equal(footerWithClass(footerElements(hiddenAbout, "section"), "location-hours").length, 0);
     assert.equal(footerWithClass(footerElements(hiddenAbout, "section"), "location-directory--visit-panel").length, 0);
+    assert.equal(footerWithClass(footerElements(hiddenAbout, "p"), "schedule-group__notes").length, 0);
     await hidden.cleanup();
 
     const multi = await buildLocationFooterFixture("multi-location-show", "restaurant");

@@ -1,5 +1,5 @@
 ---
-import { upcomingLocationSpecialHours, type SiteLocation } from "../lib/backstage/locations";
+import { upcomingLocationSpecialHours, type SiteLocation, type SiteLocationHourGroup } from "../lib/backstage/locations";
 
 interface Props {
   location: SiteLocation;
@@ -7,17 +7,18 @@ interface Props {
 }
 
 const { location, groupHeading: Heading = "h3" } = Astro.props;
-const groups = location.hourGroups?.length ? location.hourGroups : [{ label: null, hours: location.hours }];
+const groups: SiteLocationHourGroup[] = location.hourGroups?.length ? location.hourGroups : [{ label: null, hours: location.hours }];
 const exceptions = upcomingLocationSpecialHours(location);
 const dateLabel = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" });
 ---
 
-{groups.filter(({ hours }) => hours.length > 0).map(({ label, hours }) => (
+{groups.filter(({ hours, notes }) => hours.length || notes).map(({ label, hours, notes }) => (
   <div class="schedule-group">
     {label && <Heading>{label}</Heading>}
-    <dl>
-      {hours.map(({ day, value }) => <div><dt>{day}</dt><dd>{value}</dd></div>)}
-    </dl>
+    {hours.length > 0 && (
+      <dl>{hours.map(({ day, value }) => <div><dt>{day}</dt><dd>{value}</dd></div>)}</dl>
+    )}
+    {notes && <p class="schedule-group__notes">{notes}</p>}
   </div>
 ))}
 
@@ -37,6 +38,7 @@ const dateLabel = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZo
 
 <style>
   .schedule-group + .schedule-group { margin-top: 1.25rem; }
+  .schedule-group__notes { margin: 0.7rem 0 0; white-space: pre-line; overflow-wrap: anywhere; }
   h3, h4, h5 { margin: 0 0 0.55rem; font-size: 1rem; }
   dl { display: grid; gap: 0.55rem; margin: 0; }
   dl > div {

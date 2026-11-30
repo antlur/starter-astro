@@ -3,7 +3,7 @@ import { GAEvents, GALocations } from "@antlur/backstage/constants/google-events
 import { sanitizeRichText } from "../lib/sanitize-rich-text";
 import { phoneLabel } from "../lib/phone-label";
 import { analyticsLink } from "../lib/analytics";
-import type { LocationService, SiteLocation } from "../lib/backstage/locations";
+import { hasLocationSchedule, type LocationService, type SiteLocation } from "../lib/backstage/locations";
 import LocationActions from "./LocationActions.astro";
 import LocationSchedule from "./LocationSchedule.astro";
 import { locationServiceLinks, locationServices, type LocationChoice } from "../site/location-choices";
@@ -77,7 +77,7 @@ const LocationHeading = section && !section.isPrimary ? "h3" : "h2";
               )}
               {regularHours && <p class="location-card__hours">{regularHours.day}: {regularHours.value}</p>}
               {description && <div class="location-card__description" set:html={description} />}
-              {detailedVisit && (location.hours.length > 0 || Boolean(location.specialHours?.length)) && (
+              {detailedVisit && hasLocationSchedule(location) && (
                 <div class="location-card__schedule">
                   <LocationSchedule location={location} groupHeading={section?.isPrimary ? "h3" : "h4"} />
                 </div>
