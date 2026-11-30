@@ -2,6 +2,7 @@
 import "../styles/global.css";
 import { GAEvents, GALocations } from "@antlur/backstage/constants/google-events";
 import CallToAction from "../blocks/call-to-action/CallToAction.astro";
+import ImageLinkGrid from "../blocks/image-link-grid/ImageLinkGrid.astro";
 import GoogleAnalytics from "../components/GoogleAnalytics.astro";
 import JsonLd from "../components/JsonLd.astro";
 import LocationDirectoryPage from "../components/LocationDirectoryPage.astro";
@@ -15,11 +16,12 @@ import { isPublicLocation, locationSchemaUrl, locationStructuredData } from "../
 import { resolveSeoMetadata } from "../lib/seo-metadata";
 import { phoneLabel } from "../lib/phone-label";
 import { locationFragment } from "../lib/page-fragments";
-import { safeImageUrl, safeSiteLinkUrl } from "../lib/safe-url";
+import { safeExternalHttpsUrl, safeImageUrl } from "../lib/safe-url";
 import { analyticsLink, googleAnalyticsId } from "../lib/analytics";
 import type { HeadlessPage, HeadlessWebsite, SiteNavigationItem } from "../lib/backstage/content";
 import type { SiteLocation } from "../lib/backstage/locations";
 import { getSiteBuild } from "../site/build";
+import { footerBrandLinks } from "../site/footer-brand-links";
 import { footerPromotions } from "../site/footer-promotions";
 import { locationBlockService } from "../site/location-choices";
 import { isRestaurantProfile } from "../site/profile";
@@ -109,11 +111,18 @@ const showLegacyLocationHours = site.locationHoursFooter !== "show"
   && legacyLocationHours;
 const isHome = pathname === "/" && !notFound;
 const promotionBlocks = notFound ? [] : footerPromotions.flatMap(({ heading, body, action, placement }, index) => {
-  const href = safeSiteLinkUrl(action.href);
-  if (!heading.trim() || !action.label.trim() || !href || /[\s\\]/.test(href) || !/^https:\/\/[^/?#@]+(?=[/?#]|$)/i.test(href)) return [];
+  const href = safeExternalHttpsUrl(action.href);
+  if (!heading.trim() || !action.label.trim() || !href) return [];
   return [{ placement, block: {
     id: `footer-promotion-${index}`, type: "call-to-action", fields: { heading, body, actions: [{ label: action.label, href }] },
   } }];
+});
+const brandItems = notFound ? [] : footerBrandLinks.items.flatMap(({ href, label, logo, tone }) => {
+  const linkUrl = safeExternalHttpsUrl(href);
+  const logoUrl = safeImageUrl(logo);
+  if (!label.trim() || !linkUrl || !logoUrl
+    || (!/^\/(?!\/)[^\s\\]+$/.test(logoUrl) && !safeExternalHttpsUrl(logoUrl))) return [];
+  return [{ link_url: linkUrl, link_label: label, image: { ...logo, url: logoUrl }, logo_tone: tone }];
 });
 const homepageLocation = isHome && isRestaurantProfile() && locations.length === 1
   && (hasLocationsBlock || showLocationHoursFooter || showLegacyLocationHours) ? locations[0] : undefined;
@@ -214,6 +223,11 @@ const homepageRestaurant = homepageLocation && locationStructuredData(homepageLo
       )}
       {promotionBlocks.filter(({ placement }) => placement !== "before-location-hours")
         .map(({ block }) => <CallToAction block={block} isPrimary={false} openLinksInNewTab />)}
+      {brandItems.length > 0 && <ImageLinkGrid
+        block={{ id: "footer-brand-links", type: "image-link-grid", fields: { heading: footerBrandLinks.heading, items: brandItems } }}
+        isPrimary={false}
+        presentation="logo-row"
+      />}
       <div class="site-footer__base" data-ga-location="footer">
         <div class="site-footer__base-inner">
           <a class="site-footer__brand" href="/" aria-label={site.name + " home"}>

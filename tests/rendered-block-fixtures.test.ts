@@ -1206,7 +1206,11 @@ const footerText = (node: HtmlNode): string => DomUtils.textContent(node).replac
 const menuLinks = (node: HtmlNode): HtmlNode[] => footerElements(node, "a")
   .filter((link) => /\/menu(?:\/|$)/.test(link.attribs?.href ?? ""));
 
-const buildLocationFooterFixture = async (fixture: string | undefined, profile = "", promotions?: readonly unknown[]) => {
+const buildLocationFooterFixture = async (
+  fixture: string | undefined,
+  profile = "",
+  footer?: { promotions?: readonly unknown[]; brandLinks?: unknown },
+) => {
   const outputDirectory = await mkdtemp(path.join(os.tmpdir(), "starter-astro-location-footer-"));
   process.env.NODE_ENV = "production";
   process.env.BACKSTAGE_SOURCE = "fixture";
@@ -1218,12 +1222,15 @@ const buildLocationFooterFixture = async (fixture: string | undefined, profile =
 
   await build({
     root, outDir: outputDirectory, logLevel: "silent",
-    vite: promotions ? { plugins: [{
-      name: "test-footer-promotions",
+    vite: footer ? { plugins: [{
+      name: "test-footer-configuration",
       enforce: "pre",
       transform(_source, id) {
-        if (id === path.join(root, "src/site/footer-promotions.ts")) {
-          return `export const footerPromotions = ${JSON.stringify(promotions)};`;
+        if (footer.promotions && id === path.join(root, "src/site/footer-promotions.ts")) {
+          return `export const footerPromotions = ${JSON.stringify(footer.promotions)};`;
+        }
+        if (footer.brandLinks && id === path.join(root, "src/site/footer-brand-links.ts")) {
+          return `export const footerBrandLinks = ${JSON.stringify(footer.brandLinks)};`;
         }
       },
     }] } : undefined,
@@ -1250,7 +1257,7 @@ test("configured footer promotions preserve both external actions after visit de
   ];
   let fixture: Awaited<ReturnType<typeof buildLocationFooterFixture>> | undefined;
   try {
-    fixture = await buildLocationFooterFixture("location-footer-show", "restaurant", promotions);
+    fixture = await buildLocationFooterFixture("location-footer-show", "restaurant", { promotions });
     for (const file of ["index.html", "about/index.html"]) {
       const html: string = await fixture.readHtml(file);
       assert.match(html, /<meta name="robots" content="noindex,nofollow"/);
@@ -1285,6 +1292,65 @@ test("configured footer promotions preserve both external actions after visit de
   }
 });
 
+test("the optional footer logo row preserves ordered, accessible same-tab site links", async () => {
+  const envKeys = ["NODE_ENV", "BACKSTAGE_SOURCE", "BACKSTAGE_FIXTURE", "BACKSTAGE_SITE_PROFILE", "SITE_INDEXABLE", "SITE_URL"] as const;
+  const previousEnv = new Map(envKeys.map((key) => [key, process.env[key]]));
+  const links = [
+    { href: "https://cafe.example.test/?ref=a&branch=west", label: "Visit the Cafe", logo: { url: "/favicon.svg", width: 150, height: 40 }, tone: "dark" },
+    { href: "https://tavern.example.test/", label: "Visit the Tavern", logo: { url: "https://media.example.test/logo.png", width: 120, height: 90 } },
+  ];
+  let fixture: Awaited<ReturnType<typeof buildLocationFooterFixture>> | undefined;
+  try {
+    fixture = await buildLocationFooterFixture("location-footer-show", "restaurant", {
+      promotions: [{ heading: "Promotions first", action: { label: "Sign up", href: "https://promo.example.test/" } }],
+      brandLinks: {
+        heading: "Visit our sister locations",
+        items: [
+          links[0],
+          { ...links[0], label: "Unsafe destination", href: "https://user@unsafe.example.test/" },
+          { ...links[0], label: "Unsafe image", logo: { ...links[0].logo, url: "/\t/unsafe.example.test/logo.png" } },
+          { ...links[0], label: "Insecure image", logo: { ...links[0].logo, url: "http://unsafe.example.test/logo.png" } },
+          links[1],
+        ],
+      },
+    });
+    for (const file of ["index.html", "about/index.html"]) {
+      const html: string = await fixture.readHtml(file);
+      assert.match(html, /<meta name="robots" content="noindex,nofollow"/);
+      assert.doesNotMatch(html, /unsafe\.example\.test|Unsafe image|Insecure image/);
+      const page: HtmlNode = parseDocument(html);
+      assert.equal(footerElements(page, "h1").length, 1);
+      const footer = footerElements(page, "footer")[0];
+      const [logoRow] = footerWithClass(footerElements(footer, "section"), "image-link-grid--logo-row");
+      assert.equal(footerText(footerElements(logoRow, "h2")[0]), "Visit our sister locations");
+      const anchors = footerElements(logoRow, "a");
+      assert.equal(anchors.length, 2);
+      anchors.forEach((anchor, index) => {
+        const { href, label, logo, tone } = links[index];
+        assert.equal(anchor.attribs?.href, href);
+        assert.equal(anchor.attribs?.["aria-label"], label);
+        assert.equal(anchor.attribs?.target, undefined);
+        const image = footerElements(anchor, "img")[0];
+        assert.equal(image.attribs?.src, logo.url);
+        assert.equal(image.attribs?.alt, "");
+        assert.equal(image.attribs?.width, String(logo.width));
+        assert.equal(image.attribs?.height, String(logo.height));
+        assert.equal(image.attribs?.loading, "lazy");
+        assert.equal(image.attribs?.["data-logo-tone"], tone);
+      });
+      const children = footer.children ?? [];
+      const promo = children.find((node) => footerClasses(node).includes("call-to-action"));
+      const base = children.find((node) => footerClasses(node).includes("site-footer__base"));
+      assert.ok(promo && base && children.indexOf(promo) < children.indexOf(logoRow) && children.indexOf(logoRow) < children.indexOf(base));
+    }
+    const missing: HtmlNode = await fixture.read("404.html");
+    assert.equal(footerWithClass(footerElements(missing, "section"), "image-link-grid--logo-row").length, 0);
+  } finally {
+    await fixture?.cleanup();
+    for (const [key, value] of previousEnv) restoreEnv(key, value);
+  }
+});
+
 test("renders the global Location & Hours policy without duplicating authored or generated location surfaces", async () => {
   const envKeys = ["NODE_ENV", "BACKSTAGE_SOURCE", "BACKSTAGE_FIXTURE", "BACKSTAGE_SITE_PROFILE", "SITE_INDEXABLE", "SITE_URL"] as const;
   const previousEnv = new Map(envKeys.map((key) => [key, process.env[key]]));
@@ -1299,6 +1365,7 @@ test("renders the global Location & Hours policy without duplicating authored or
     for (const page of [legacyHome, legacyAbout]) {
       assert.equal(footerElements(page, "section").filter((section) => section.attribs?.id === "location").length, 1);
       assert.equal(footerWithClass(footerElements(footerElements(page, "footer")[0], "section"), "call-to-action").length, 0);
+      assert.equal(footerWithClass(footerElements(footerElements(page, "footer")[0], "section"), "image-link-grid--logo-row").length, 0);
     }
     await legacy.cleanup();
 
