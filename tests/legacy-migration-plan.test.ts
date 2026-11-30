@@ -87,6 +87,37 @@ test("builds editable block mappings with raw media IDs and known legacy default
   assert.equal(JSON.parse(cli.stdout).pages[0].blocks[0].registryIdentity, "starter-astro:hero@1");
 });
 
+test("accepts disabled width tunes without a width field and rejects active or unrelated tunes", () => {
+  for (const [id, data] of [
+    ["hero-absent", { content: "Disabled" }],
+    ["hero-null", { content: "Disabled", full_width: null }],
+  ] as const) {
+    const result = buildLegacyMigrationPlan([page("home", "/", [
+      block(id, "hero", data, { tunes: { FullWidthTune: { fullWidth: false } } }),
+    ])]);
+    assert.deepEqual(result.report.issues, []);
+    assert.deepEqual(mapped(result.plan!, id).data, {
+      heading: "", body: "Disabled", image: [], logo: null,
+    });
+  }
+
+  const active = rejected([page("home", "/", [
+    block("active", "hero", { content: "Active" }, { tunes: { FullWidthTune: { fullWidth: true } } }),
+  ])]);
+  assert.ok(active.report.issues.some(({ field }) => field === "tunes"));
+
+  for (const tunes of [
+    { FullWidthTune: { fullWidth: "false" } },
+    { FullWidthTune: { fullWidth: false, extra: true } },
+    { OtherTune: { fullWidth: false } },
+  ]) {
+    const result = rejected([page("home", "/", [
+      block("invalid-tune", "hero", { content: "Invalid", full_width: true }, { tunes }),
+    ])]);
+    assert.ok(result.report.issues.some(({ field }) => field === "tunes"));
+  }
+});
+
 test("preserves shared selected menus as editable references in their original page order", () => {
   const menuId = "12345678-90AB-4abc-acbd-123456789012";
   const result = buildLegacyMigrationPlan([
