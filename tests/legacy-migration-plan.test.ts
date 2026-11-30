@@ -53,7 +53,7 @@ test("builds editable block mappings with raw media IDs and known legacy default
 
   assert.equal(mapped(result.plan!, "hero-wide").registryIdentity, "starter-astro:hero@1");
   assert.deepEqual(mapped(result.plan!, "hero-wide").data, {
-    variant: "full-bleed-image", heading: "", body: "<p>Welcome</p>", image: [101, "102"], logo: 103,
+    variant: "full-bleed-image", imageRotation: "automatic", heading: "", body: "<p>Welcome</p>", image: [101, "102"], logo: 103,
   });
   assert.deepEqual(mapped(result.plan!, "hero-standard").data, {
     heading: "", body: "Standard", image: [], logo: null,

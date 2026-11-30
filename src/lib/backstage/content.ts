@@ -299,7 +299,7 @@ const collectRequiredFieldIssues = (
 };
 
 const compatibleBlockAdditions: Record<string, Record<string, string | null>> = {
-  "starter-astro:hero@1": { variant: "compact" },
+  "starter-astro:hero@1": { variant: "compact", imageRotation: null },
   "starter-astro:card-grid@1": { layout: null },
   "starter-astro:media-with-text@1": { section_width: "edge-to-edge", tone: null },
   "starter-astro:locations@1": { layout: "visit-panel", service: null },

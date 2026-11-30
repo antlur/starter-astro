@@ -122,17 +122,20 @@ export const mapLegacyEditorialFields = (
   describeBlock: string,
 ): RecordValue | undefined => {
   switch (type) {
-    case "hero":
+    case "hero": {
       if ("slides" in data) {
         throw new Error(`${describeBlock} uses the unsupported legacy slides format.`);
       }
+      const image = imagesFor("bg_media_id");
       return {
         ...(isLegacyEnabled(data.full_width) ? { variant: "full-bleed-image" } : {}),
+        ...(image.length > 1 ? { imageRotation: "automatic" } : {}),
         heading: "",
         body: text(data.content),
-        image: imagesFor("bg_media_id"),
+        image,
         logo: imagesFor("logo_media_id")[0] ?? null,
       };
+    }
     case "textEditor":
       return { body: text(data.content) };
     case "simpleMenuItem":

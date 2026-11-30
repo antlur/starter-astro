@@ -324,6 +324,24 @@ export const fixtureSiteContent: SiteContent = {
           fields: { variant: "full-bleed-image", heading: "A hero with no photo yet" },
         },
         {
+          id: "fixture-qa-rotating-hero",
+          type: "hero",
+          fields: {
+            imageRotation: "automatic",
+            image: Array.from({ length: 10 }, (_, index) => ({ url: "/favicon.svg", alt: `Fixture image ${index + 1}` })),
+          },
+        },
+        {
+          id: "fixture-qa-manual-hero",
+          type: "hero",
+          fields: { image: ["/favicon.svg", "/favicon.svg"] },
+        },
+        {
+          id: "fixture-qa-single-hero",
+          type: "hero",
+          fields: { imageRotation: "automatic", image: ["/favicon.svg"] },
+        },
+        {
           id: "fixture-qa-menu-special-first",
           type: "menu-special",
           fields: {

@@ -43,6 +43,8 @@ const safeActions = actions.flatMap((action) => {
 const imageOnly = heroImages.length > 0 && !eyebrow && !heading && !body && safeActions.length === 0;
 const fullBleed = heroImages.length > 0 && (variant === "full-bleed-image" || imageOnly);
 const compact = variant === "compact" && !fullBleed;
+const hasCarousel = heroImages.length > 1;
+const canRotate = hasCarousel && fields.imageRotation === "automatic";
 const slideSources = await Promise.all(heroImages.map(({ src, dimensions }) =>
   responsivePhoto(src, dimensions, fullBleed ? "100vw" : compact ? "(max-width: 760px) 100vw, 45vw" : "(max-width: 760px) 100vw, 55vw")));
 const HeadingTag = isPrimary ? "h1" : "h2";
@@ -61,7 +63,13 @@ const HeadingTag = isPrimary ? "h1" : "h2";
     )}
   </div>
   {heroImages.length > 0 && (
-    <figure class="hero__media" data-hero-carousel={heroImages.length > 1 ? "" : undefined}>
+    <figure
+      class="hero__media"
+      data-hero-carousel={hasCarousel ? "" : undefined}
+      role={hasCarousel ? "group" : undefined}
+      aria-roledescription={hasCarousel ? "carousel" : undefined}
+      aria-label={hasCarousel ? "Hero images" : undefined}
+    >
       {heroImages.map((image, index) => (
         <img
           class="hero__slide"
@@ -78,8 +86,13 @@ const HeadingTag = isPrimary ? "h1" : "h2";
           data-hero-slide
         />
       ))}
-      {heroImages.length > 1 && (
+      {hasCarousel && (
         <div class="hero__controls" role="group" aria-label="Hero image controls">
+          {canRotate && (
+            <button class="hero__motion" type="button" data-hero-toggle aria-label="Play image rotation">
+              <span aria-hidden="true"></span>
+            </button>
+          )}
           <button class="hero__arrow" type="button" data-hero-step="-1" aria-label="Previous image"><span aria-hidden="true">&larr;</span></button>
           <div class="hero__indicators" role="group" aria-label="Choose a hero image">
             {heroImages.map((_, index) => (
@@ -103,8 +116,11 @@ const HeadingTag = isPrimary ? "h1" : "h2";
 <script>
   document.querySelectorAll<HTMLElement>("[data-hero-carousel]").forEach((carousel) => {
     const slides = Array.from(carousel.querySelectorAll<HTMLImageElement>("[data-hero-slide]"));
+    if (slides.length < 2) return;
+
     const status = carousel.querySelector<HTMLElement>("[data-hero-status]");
     const indicators = Array.from(carousel.querySelectorAll<HTMLButtonElement>("[data-hero-to]"));
+    const toggle = carousel.querySelector<HTMLButtonElement>("[data-hero-toggle]");
     let current = 0;
 
     const showSlide = (index: number) => {
@@ -120,10 +136,29 @@ const HeadingTag = isPrimary ? "h1" : "h2";
       if (status) status.textContent = `Image ${current + 1} of ${slides.length}`;
     };
 
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let playing = Boolean(toggle && !reduceMotion.matches);
+    let hovering = window.matchMedia("(hover: hover)").matches && carousel.matches(":hover");
+    let timer: number | undefined;
+    const refreshRotation = () => {
+      if (timer !== undefined) window.clearInterval(timer);
+      const running = playing && !hovering && !document.hidden;
+      timer = running ? window.setInterval(() => showSlide(current + 1), 5000) : undefined;
+      status?.setAttribute("aria-live", running ? "off" : "polite");
+      toggle?.setAttribute("aria-label", playing ? "Pause image rotation" : "Play image rotation");
+      toggle?.toggleAttribute("data-playing", playing);
+    };
+    const pause = () => {
+      if (!playing) return;
+      playing = false;
+      refreshRotation();
+    };
+
     carousel.addEventListener("click", (event) => {
       if (!(event.target instanceof Element)) return;
       const button = event.target.closest<HTMLButtonElement>("[data-hero-step], [data-hero-to]");
-      if (!button || slides.length < 2) return;
+      if (!button) return;
+      pause();
 
       if (button.dataset.heroStep !== undefined) {
         showSlide(current + Number(button.dataset.heroStep));
@@ -133,6 +168,29 @@ const HeadingTag = isPrimary ? "h1" : "h2";
       const target = Number(button.dataset.heroTo);
       if (Number.isInteger(target) && target >= 0 && target < slides.length) showSlide(target);
     });
+
+    if (toggle) {
+      toggle.addEventListener("click", () => {
+        playing = !playing;
+        refreshRotation();
+      });
+      carousel.addEventListener("focusin", (event) => {
+        if (event.target instanceof Element && event.target.matches(":focus-visible")) pause();
+      });
+      const updateHover = (event: PointerEvent) => {
+        if (event.pointerType !== "mouse") return;
+        hovering = event.type === "pointerenter";
+        refreshRotation();
+      };
+      carousel.addEventListener("pointerenter", updateHover);
+      carousel.addEventListener("pointerleave", updateHover);
+      document.addEventListener("visibilitychange", refreshRotation);
+      reduceMotion.addEventListener("change", (event) => {
+        if (event.matches) pause();
+      });
+      refreshRotation();
+    }
+    carousel.dataset.heroEnhanced = "";
   });
 </script>
 
@@ -282,8 +340,14 @@ const HeadingTag = isPrimary ? "h1" : "h2";
     justify-content: space-between;
     padding: 1rem;
     pointer-events: none;
+    visibility: hidden;
   }
 
+  [data-hero-carousel][data-hero-enhanced] .hero__controls {
+    visibility: visible;
+  }
+
+  .hero__motion,
   .hero__arrow {
     display: grid;
     width: 2.75rem;
@@ -291,11 +355,37 @@ const HeadingTag = isPrimary ? "h1" : "h2";
     place-items: center;
     border: 1px solid rgb(255 255 255 / 0.44);
     border-radius: 50%;
-    background: rgb(0 0 0 / 0.36);
+    background: rgb(0 0 0 / 0.62);
     color: white;
-    font-size: 1.25rem;
     cursor: pointer;
     pointer-events: auto;
+  }
+
+  .hero__motion {
+    position: absolute;
+    top: 1rem;
+    left: 1rem;
+  }
+
+  .hero__motion span {
+    width: 0;
+    height: 0;
+    margin-left: 0.125rem;
+    border-block: 0.4rem solid transparent;
+    border-left: 0.65rem solid currentColor;
+  }
+
+  .hero__motion[data-playing] span {
+    width: 0.625rem;
+    height: 0.75rem;
+    margin: 0;
+    border: 0;
+    border-inline: 0.1875rem solid currentColor;
+  }
+
+  .hero__arrow {
+    background: rgb(0 0 0 / 0.36);
+    font-size: 1.25rem;
     backdrop-filter: blur(6px);
   }
 
@@ -313,6 +403,10 @@ const HeadingTag = isPrimary ? "h1" : "h2";
     bottom: 0.75rem;
     left: 50%;
     display: flex;
+    width: max-content;
+    max-width: calc(100% - 8rem);
+    flex-wrap: wrap;
+    justify-content: center;
     align-items: center;
     gap: 0.1rem;
     transform: translateX(-50%);
@@ -321,6 +415,7 @@ const HeadingTag = isPrimary ? "h1" : "h2";
 
   .hero__indicator {
     display: grid;
+    flex: 0 0 2.5rem;
     width: 2.5rem;
     height: 2.5rem;
     place-items: center;

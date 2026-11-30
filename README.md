@@ -111,6 +111,8 @@ The plan covers the Hero, Text Editor, Gallery, Image Grid, Contact Form, and Me
 
 The editable plan also maps saved single-item specials to Menu Special, and the old homepage feature to Card Grid followed by an optional Image. Unsafe tile destinations remain blockers: review the intended public destination, then replace it or deliberately clear the link on an isolated copy before planning again. Keep the tile copy and image. An explicit full-width legacy hero may carry an old enabled stretch flag; full-width still selects the full-bleed variant. Legacy Video Hero maps one saved video media ID and an optional poster media ID to the existing editable block. Verify both assets in the target account, including poster-only rendering with reduced motion.
 
+Multi-image legacy Heroes convert with **Image rotation** set to **Automatic**. Other Headless Heroes remain manual unless you select that option. Sync the current Hero definition on the staging account before applying a converted page. Automatic rotation can be paused, and does not start by default for visitors who prefer reduced motion.
+
 To prepare page updates for a **separate staging account**, first copy the raw pages into the staging website, rebind their media, menu, and form references to owned staged records, then sync the pinned Starter block definitions there. Assemble one private input file:
 
 - `website`: `{ id, account: { id } }` from the authenticated staging `GET /api/websites/{website}` response.
