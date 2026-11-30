@@ -195,7 +195,7 @@ for (const branch of branches) {
       "market-brunch": "Market Brunch",
       "river-supper": "River Supper",
     })[slug];
-    const { doc, main: menu } = readPage(menuPath, heading);
+    const { doc, main: menu } = readPage(menuPath, `${heading} \u2014 ${branch.name}`);
     assert.ok(text(menu).includes(item), `${menuPath} must show ${item}.`);
     for (const otherItem of ["Charred squash toast", "Market biscuit plate", "River white bean stew"]) {
       if (otherItem !== item) assert.ok(!text(menu).includes(otherItem), `${menuPath} must not show ${otherItem}.`);
