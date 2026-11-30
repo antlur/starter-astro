@@ -1,7 +1,7 @@
-import { legacyBlockContract } from "./legacy-page-preview";
+import { isLegacyEnabled, legacyBlockContract } from "./legacy-page-preview";
 
 type RecordValue = Record<string, unknown>;
-type IssueCode = "assigned-layout" | "unsupported-block" | "unmapped-field" | "multiple-media";
+type IssueCode = "assigned-layout" | "unsupported-block" | "unmapped-field" | "multiple-media" | "unsupported-configuration";
 
 interface MappingIssue {
   code: IssueCode;
@@ -61,6 +61,9 @@ export const legacyPreflight = (value: unknown) => {
 
       targets.set(contract.target, (targets.get(contract.target) ?? 0) + 1);
       const data = record(block.data) ? block.data : {};
+      if (contract.requiredEnabled && !isLegacyEnabled(data[contract.requiredEnabled])) {
+        issues.push({ code: "unsupported-configuration", ...context, field: contract.requiredEnabled });
+      }
       for (const [field, fieldValue] of Object.entries(data)) {
         if (!contract.fields.includes(field)) {
           issues.push({ code: "unmapped-field", ...context, field });

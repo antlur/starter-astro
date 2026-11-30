@@ -100,6 +100,7 @@ test("starter block identities align with the SDK registry namespace", () => {
     "starter-astro:media-with-text@1",
     "starter-astro:menu-special@1",
     "starter-astro:menu@1",
+    "starter-astro:press-archive@1",
     "starter-astro:rich-text@1",
     "starter-astro:recent-press@1",
     "starter-astro:reviews@1",

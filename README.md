@@ -98,7 +98,9 @@ The preview adapter reads rendered legacy blocks (`block` and `data`), not edita
 
 This bounded slice also maps legacy `hero-video` blocks with exactly one supported `media` asset and an optional single `poster` from their arrays, and preserves validated `html_id` anchors on legacy `form` and `contactForm` sections; missing video, malformed or multiple assets, duplicate anchors, or reserved IDs fail with page/block context.
 
-Menu pages render the full category and placement model, including local menu-item overrides and multiple prices. Press index and detail pages are generated only for paths present in Backstage's public route list; unlisted Press records are excluded from the public output.
+Menu pages render the full category and placement model, including local menu-item overrides and multiple prices. The generated Press index and detail pages include only records with a public detail route.
+
+Use the Press Archive block on an authored page to list published coverage by date and link directly to publishers. It requires the Press module but does not require or create individual detail routes. Legacy Preview maps a saved Press block set to Show all articles to this renderer. Curated legacy selections are reported as a migration gap rather than replaced with all articles.
 
 The shared Location & Hours footer uses `#location`. Menu section links use the same title-derived fragments as the original Starter (for example, `#appetizers`), with numeric suffixes only to avoid page-level collisions.
 

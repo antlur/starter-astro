@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 
 import { build } from "astro";
+import archiveManifest from "../src/blocks/press-archive/manifest.json";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const { parseDocument, DomUtils } = createRequire(import.meta.resolve("sanitize-html"))("htmlparser2");
@@ -321,6 +322,94 @@ test("API builds render nested navigation and publish saved redirects", async ()
     globalThis.fetch = previousFetch;
     for (const key of envKeys) restoreEnv(key, previousEnv.get(key));
     await rm(outputDirectory, { recursive: true, force: true });
+  }
+});
+
+test("legacy and Headless API builds render authored publisher archives without press detail routes", async () => {
+  const output = await mkdtemp(path.join(os.tmpdir(), "starter-press-archive-"));
+  const originalFetch = globalThis.fetch;
+  const env = {
+    NODE_ENV: "production",
+    BACKSTAGE_SOURCE: "api",
+    BACKSTAGE_PAGE_MODE: "legacy-preview",
+    BACKSTAGE_API_KEY: "test-api-key",
+    BACKSTAGE_ACCOUNT_ID: "test-account-id",
+    BACKSTAGE_API_URL: "https://backstage-api.test/api",
+    SITE_URL: "https://restaurant.example.test",
+    SITE_INDEXABLE: "false",
+  };
+  const previousEnv = new Map(Object.keys(env).map((name) => [name, process.env[name]]));
+  Object.assign(process.env, env);
+
+  const article = { source: "Example Journal", featured_media: null };
+  let articleRequests = 0;
+  globalThis.fetch = (async (input: RequestInfo | URL, options: RequestInit = {}) => {
+    assert.equal(options.method ?? "GET", "GET", "archive builds must never write to Backstage");
+    const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
+    const requested = url.pathname.replace(/^\/api/, "");
+    if (requested === "/routes/resolve") {
+      const pathname = url.searchParams.get("path");
+      assert.ok(pathname === "/" || pathname === "/press/");
+      const id = pathname === "/" ? "home" : "press";
+      return Response.json({ type: "page", data: { id }, meta: { id, type: "page", path: pathname } });
+    }
+    const legacy = process.env.BACKSTAGE_PAGE_MODE === "legacy-preview";
+    const responses: Record<string, unknown> = {
+      "/websites": { data: [{ id: "website-1", app_name: "Example Cafe" }] },
+      "/websites/website-1/routes": ["/", "/press"],
+      "/pages": { data: [
+        { id: "home", title: "Home", slug: "home", pathname: "/", is_home: true, blocks: [] },
+        {
+          id: "press", title: "Coverage", slug: "press", pathname: "/press", is_home: false,
+          blocks: legacy
+            ? [{ id: "archive", block: "press", data: { show_all_articles: true, title: "In the Press", articles: [{ title: "Unexpected payload" }] } }]
+            : [{ id: "archive", type: "press-archive", fields: { heading: "In the Press" } }],
+        },
+      ] },
+      "/navigations": { data: [] },
+      "/locations": { data: [] },
+      "/alerts": { data: [] },
+      "/redirects": { data: [] },
+      "/modules": { data: [{ key: "engagement.press", enabled: true }, { key: "cms.custom_blocks", enabled: true }] },
+      "/blocks": { data: [archiveManifest] },
+      "/press": { data: [
+        { ...article, id: "old", slug: "older-story", title: "Earlier story", url: "https://publisher.example.test/older", published_at: "2024-01-01" },
+        { ...article, id: "new", slug: null, title: "Latest story", url: "https://publisher.example.test/new", published_at: "2024-12-01" },
+        ...Array.from({ length: 13 }, (_, index) => ({
+          ...article, id: `earlier-${index}`, slug: null, title: `Archive story ${index}`,
+          url: `https://publisher.example.test/archive-${index}`, published_at: "2023-01-01",
+        })),
+        { ...article, id: "future", title: "Future draft", published_at: "2999-01-01" },
+      ] },
+    };
+    assert.ok(Object.hasOwn(responses, requested), `Unexpected mock request: ${requested}`);
+    if (requested === "/press") articleRequests++;
+    return Response.json(responses[requested]);
+  }) as typeof globalThis.fetch;
+
+  try {
+    for (const mode of ["legacy-preview", "headless"]) {
+      process.env.BACKSTAGE_PAGE_MODE = mode;
+      const outDir = path.join(output, mode);
+      await build({ root, outDir, logLevel: "silent" });
+
+      const dirs = await readdir(path.join(outDir, "press"));
+      assert.deepEqual(dirs, ["index.html"], "the authored archive does not generate article pages");
+      const html = await readFile(path.join(outDir, "press", "index.html"), "utf8");
+      assert.equal([...html.matchAll(/<h1\b/g)].length, 1);
+      assert.match(html, /<h1\b[^>]*>In the Press<\/h1>/);
+      assert.match(html, /href="https:\/\/publisher\.example\.test\/new"[^>]*target="_blank"[^>]*>Latest story[\s\S]*?href="https:\/\/publisher\.example\.test\/older"/);
+      assert.equal([...html.matchAll(/href="https:\/\/publisher\.example\.test\//g)].length, 15);
+      assert.doesNotMatch(html, /Future draft|Unexpected payload/);
+    }
+    assert.equal(articleRequests, 2, "read the one account press collection once in each build");
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const [name, value] of previousEnv) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+    await rm(output, { recursive: true, force: true });
   }
 });
 

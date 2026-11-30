@@ -10,7 +10,7 @@ import { loadBlockManifests } from "./block-manifests";
 import { attachBackstageForms } from "./forms";
 import { normalizeLocation, type SiteLocation } from "./locations";
 import { normalizeMenu, type SiteMenu } from "./menus";
-import { normalizePublicPressReleases, type SitePressRelease } from "./press";
+import { normalizePressArchive, normalizePublicPressReleases, type PressCoverage, type SitePressRelease } from "./press";
 import { normalizeEvent, resolveEventTimezone, type SiteEvent } from "./events";
 import { normalizeInstagramPosts, type SiteInstagramPost } from "./instagram";
 import { assertLegacyPreviewConfiguration, collectLegacyPageMediaIds, normalizeLegacyPreviewPages } from "./legacy-page-preview";
@@ -29,6 +29,7 @@ export interface HeadlessBlock {
   events?: SiteEvent[];
   eventsIndexPath?: string | null;
   pressReleases?: SitePressRelease[];
+  pressArchive?: PressCoverage[];
   pressIndexPath?: string | null;
   instagramPosts?: SiteInstagramPost[];
   instagramUrl?: string | null;
@@ -1074,10 +1075,11 @@ const loadSiteContent = async (
   const hasPressBlocks = normalizedPages.some((page) =>
     page.blocks.some((block) => block.type === "featured-press" || block.type === "recent-press"),
   );
+  const pressArchives = normalizedPages.flatMap(({ blocks }) => blocks.filter(({ type }) => type === "press-archive"));
   const hasPressRoutes = routePaths.some((path) => path === "/press" || path.startsWith("/press/"));
   let pressReleases: SitePressRelease[] = [];
 
-  if (hasPressRoutes || hasPressBlocks) {
+  if (hasPressRoutes || hasPressBlocks || pressArchives.length > 0) {
     let pressModuleEnabled: boolean;
     try {
       pressModuleEnabled = await client.modules.isEnabled("engagement.press");
@@ -1100,6 +1102,10 @@ const loadSiteContent = async (
     if (!Array.isArray(rawPress)) throw new Error("Backstage did not return a press collection.");
     pressReleases = normalizePublicPressReleases(rawPress, routePaths);
     attachPressToBlocks(normalizedPages, pressReleases, routePaths);
+    if (pressArchives.length > 0) {
+      const archive = normalizePressArchive(rawPress);
+      for (const block of pressArchives) block.pressArchive = archive;
+    }
   }
 
   if (!legacyPreview && normalizedPages.some((page) => page.blocks.length > 0)) {

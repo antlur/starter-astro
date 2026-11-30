@@ -1,19 +1,22 @@
 import { mediaAltText, mediaDimensions, safeImageUrl } from "../safe-url";
 
-export interface SitePressRelease {
+export interface PressCoverage {
   id: string;
-  slug: string;
-  publicPath: string | null;
   title: string;
   source: string;
   sourceUrl: string | null;
   publishedAt: string;
   excerpt: string | null;
-  content: string | null;
   imageUrl: string | null;
   imageAlt: string;
   imageWidth?: number;
   imageHeight?: number;
+}
+
+export interface SitePressRelease extends PressCoverage {
+  slug: string;
+  publicPath: string | null;
+  content: string | null;
   featured: boolean;
 }
 
@@ -36,15 +39,15 @@ const safeSourceUrl = (value: unknown): string | null => {
 
   try {
     const url = new URL(value.trim());
-    return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
+    return (url.protocol === "https:" || url.protocol === "http:") && !url.username && !url.password
+      ? url.href
+      : null;
   } catch {
     return null;
   }
 };
 
-export const normalizePressRelease = (value: unknown, index = 0): SitePressRelease => {
-  if (!isRecord(value)) throw new Error(`Backstage returned an invalid press item at index ${index}.`);
-
+const normalizePressCoverage = (value: Record<string, unknown>): PressCoverage => {
   const publishedAt = requiredString(value.published_at, "publication date");
   if (Number.isNaN(Date.parse(publishedAt))) {
     throw new Error(`Backstage press item ${String(value.id)} has an invalid publication date.`);
@@ -55,21 +58,36 @@ export const normalizePressRelease = (value: unknown, index = 0): SitePressRelea
 
   return {
     id: requiredString(value.id, "ID"),
-    slug: requiredString(value.slug, "slug"),
-    publicPath: null,
     title: requiredString(value.title, "title"),
     source: requiredString(value.source, "source"),
     sourceUrl: safeSourceUrl(value.url),
     publishedAt,
     excerpt: optionalString(value.excerpt),
-    content: optionalString(value.content),
     imageUrl: safeImageUrl(featuredMedia),
     imageAlt: mediaAltText(featuredMedia),
     imageWidth: dimensions?.width,
     imageHeight: dimensions?.height,
+  };
+};
+
+export const normalizePressRelease = (value: unknown, index = 0): SitePressRelease => {
+  if (!isRecord(value)) throw new Error(`Backstage returned an invalid press item at index ${index}.`);
+  return {
+    ...normalizePressCoverage(value),
+    slug: requiredString(value.slug, "slug"),
+    publicPath: null,
+    content: optionalString(value.content),
     featured: value.is_featured === true,
   };
 };
+
+// An authored archive can link to published coverage without a local detail route.
+export const normalizePressArchive = (values: unknown[], now = Date.now()): PressCoverage[] =>
+  values.flatMap((item) => {
+    if (!isRecord(item) || typeof item.published_at !== "string") return [];
+    const publishedAt = Date.parse(item.published_at);
+    return Number.isFinite(publishedAt) && publishedAt <= now ? [normalizePressCoverage(item)] : [];
+  }).sort((left, right) => Date.parse(right.publishedAt) - Date.parse(left.publishedAt));
 
 export const normalizePublicPressReleases = (
   values: unknown[],
