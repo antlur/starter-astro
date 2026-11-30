@@ -87,7 +87,7 @@ const eventDescription = event?.description ? sanitizeRichText(event.description
     <article class="event-detail">
       {indexPath && <a class="event-detail__back" href={indexPath}>All events</a>}
       <header class="event-detail__header">
-        <p class="event-page__eyebrow">
+        <p class="event-detail__date">
           <time datetime={event.startTime}>{details.startDate}</time>
           {details.endDate && <> - <time datetime={event.endTime ?? undefined}>{details.endDate}</time></>}
         </p>
@@ -124,13 +124,16 @@ const eventDescription = event?.description ? sanitizeRichText(event.description
     margin-bottom: 2.75rem;
   }
 
-  .event-page__eyebrow {
+  .event-page__eyebrow,
+  .event-detail__date {
     margin: 0 0 0.75rem;
-    color: var(--color-accent-strong);
     font-size: 0.82rem;
     font-weight: 750;
     text-transform: uppercase;
   }
+
+  .event-page__eyebrow { color: var(--color-accent-strong); }
+  .event-detail__date { color: var(--theme-color-foreground); }
 
   h1,
   h2 {
@@ -175,7 +178,7 @@ const eventDescription = event?.description ? sanitizeRichText(event.description
   .event-list__date {
     display: grid;
     gap: 0.35rem;
-    color: var(--color-accent-strong);
+    color: var(--theme-color-foreground);
     font-size: 0.9rem;
     font-weight: 700;
   }
