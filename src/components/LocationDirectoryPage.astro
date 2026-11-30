@@ -25,6 +25,11 @@ const serviceSection = Boolean(section && purpose && purpose !== "menu");
 const services: readonly LocationService[] | undefined = purpose && purpose !== "menu"
   ? purpose === "ordering" && serviceSection ? ["ordering", "delivery"] : [purpose]
   : undefined;
+const configuredServices = (import.meta.env.SITE_LOCATION_CARD_SERVICES ?? "").split(",").map((value) => value.trim());
+const cardServices = !purpose
+  ? (Object.keys(locationServices) as LocationService[]).filter((kind) => configuredServices.includes(kind))
+  : [];
+const hasCardServices = cardServices.length > 0;
 const showDescriptions = import.meta.env.SITE_LOCATION_CARD_DESCRIPTIONS !== "false" && !condensedVisit && !purpose && section?.layout !== "compact";
 const preferredSlugs = (import.meta.env.SITE_LOCATION_ORDER ?? "").split(",").map((slug) => slug.trim()).filter(Boolean);
 const rank = (location: SiteLocation) => {
@@ -107,7 +112,9 @@ const LocationHeading = section && !section.isPrimary ? "h3" : "h2";
                       {location.phone && <a href={`tel:${location.phone.replace(/[^\d+]/g, "")}`} {...analyticsLink(GAEvents.CLICK_TO_CALL, { location: GALocations.LOCATION_CARD, store: location.slug })}>{phoneLabel(location.phone)}</a>}
                     </div>
                   )}
-                  {!condensedVisit && <LocationActions location={location} services={services} newTab={serviceSection} placement="location_card" />}
+                  {(!condensedVisit || hasCardServices) && (
+                    <LocationActions location={location} services={hasCardServices ? cardServices : services} newTab={serviceSection || hasCardServices} placement="location_card" />
+                  )}
                 </>
               )}
             </div>

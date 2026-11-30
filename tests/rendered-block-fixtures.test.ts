@@ -679,6 +679,7 @@ test("authored service paths show only eligible public branches, with their link
     BACKSTAGE_FORM_SUBMISSIONS_ENABLED: "false", BACKSTAGE_API_KEY: "test-key", BACKSTAGE_ACCOUNT_ID: "test-account-id",
     BACKSTAGE_API_URL: "https://service-options-backstage.test/api", SITE_INDEXABLE: "false", SITE_URL: "https://service.example.test",
     SITE_LOCATION_ORDER: "unknown, west, west, hidden, unrouted",
+    SITE_LOCATION_CARD_SERVICES: "unknown, waitlist, waitlist",
   };
   const previousEnv = new Map(Object.keys(env).map((key) => [key, process.env[key]]));
   Object.assign(process.env, env);
@@ -696,7 +697,7 @@ test("authored service paths show only eligible public branches, with their link
   });
   const locations = [
     branch("West", { ordering_links: link(order), reservation_links: link(reservation), waitlist_links: link(waitlist) }),
-    branch("East", { delivery_links: link(delivery), reservation_links: link("javascript:void(0)"), waitlist_links: link("") }),
+    branch("East", { delivery_links: link(delivery), reservation_links: link("javascript:void(0)"), waitlist_links: link("javascript:void(0)") }),
     branch("Hidden", { is_public: false, ordering_links: link(unavailable) }),
     branch("Unrouted", { ordering_links: link(unavailable) }),
   ];
@@ -752,8 +753,25 @@ test("authored service paths show only eligible public branches, with their link
     await build({ root, outDir, logLevel: "silent" });
     const branchHeadings = (doc: Parameters<typeof footerElements>[0]) =>
       footerWithClass([...footerElements(doc, "h2"), ...footerElements(doc, "h3")], "location-card__heading").map(footerText);
+    const assertWaitlistCards = (container: Parameters<typeof footerElements>[0]) => {
+      const cards = footerWithClass(footerElements(container, "article"), "location-card");
+      assert.deepEqual(branchHeadings(container), ["West", "East"]);
+      const linksByCard = cards.map((card) => footerElements(card, "a"));
+      const providerLinks = linksByCard.map((links) =>
+        links.filter(({ attribs }) => attribs?.href?.startsWith("https://provider.example.test/")),
+      );
+      assert.deepEqual(providerLinks.map((links) => links.map(({ attribs }) => attribs?.href)), [[waitlist], []]);
+      const [[button]] = providerLinks;
+      assert.equal(button.attribs?.target, "_blank");
+      assert.equal(button.attribs?.rel, "noopener noreferrer");
+      assert.equal(button.attribs?.["data-ga-event"], "click_to_waitlist");
+      assert.deepEqual(JSON.parse(button.attribs!["data-ga-params"]), { location: "location_card", store: "west" });
+      assert.match(footerText(button), /Join the waitlist.*West.*opens in a new tab/);
+      assert.ok(linksByCard.flat().every(({ attribs }) => !attribs?.href?.startsWith("javascript:")));
+    };
     const locationsPage = parseDocument(await readFile(path.join(outDir, "locations", "index.html"), "utf8"));
-    assert.deepEqual(branchHeadings(footerElements(locationsPage, "main")[0]), ["West", "East"]);
+    assertWaitlistCards(footerElements(locationsPage, "main")[0]);
+    assertWaitlistCards(footerElements(parseDocument(await readFile(path.join(outDir, "index.html"), "utf8")), "footer")[0]);
     for (const { id, heading, expected } of options) {
       const html = await readFile(path.join(outDir, id, "index.html"), "utf8");
       assert.match(html, /<meta name="robots" content="noindex,nofollow"/);
@@ -777,7 +795,7 @@ test("authored service paths show only eligible public branches, with their link
       assert.ok(anchors.some(({ href }) => href === "tel:8475550100"));
       const footer = footerElements(doc, "footer")[0];
       assert.ok(footerElements(footer, "section").some(({ attribs }) => attribs?.id === "location"));
-      assert.deepEqual(branchHeadings(footer), ["West", "East"]);
+      assertWaitlistCards(footer);
     }
     assert.match(await readFile(path.join(outDir, "delivery", "index.html"), "utf8"), new RegExp(delivery));
   } finally {
@@ -1553,10 +1571,11 @@ test("the optional footer logo row preserves ordered, accessible same-tab site l
 });
 
 test("renders the global Location & Hours policy without duplicating authored or generated location surfaces", async () => {
-  const envKeys = ["NODE_ENV", "BACKSTAGE_SOURCE", "BACKSTAGE_FIXTURE", "BACKSTAGE_SITE_PROFILE", "SITE_INDEXABLE", "SITE_URL"] as const;
+  const envKeys = ["NODE_ENV", "BACKSTAGE_SOURCE", "BACKSTAGE_FIXTURE", "BACKSTAGE_SITE_PROFILE", "SITE_INDEXABLE", "SITE_URL", "SITE_LOCATION_CARD_SERVICES"] as const;
   const previousEnv = new Map(envKeys.map((key) => [key, process.env[key]]));
 
   try {
+    process.env.SITE_LOCATION_CARD_SERVICES = "";
     const legacy = await buildLocationFooterFixture(undefined);
     const legacyHome = await legacy.read("index.html");
     const legacyAbout = await legacy.read("about/index.html");
@@ -1627,6 +1646,7 @@ test("renders the global Location & Hours policy without duplicating authored or
     assert.equal(footerElements(summary, "iframe").length, 0);
     assert.equal(footerElements(summary, "dl").length, 0);
     assert.deepEqual(menuLinks(summary), []);
+    assert.equal(footerWithClass(footerElements(summary, "ul"), "location-actions").length, 0);
     assert.equal(footerWithClass(footerElements(multiContact, "section"), "contact-locations").length, 1);
     assert.equal(footerWithClass(footerElements(multiAbout, "section"), "contact-locations").length, 0);
     assert.equal(footerWithClass(footerElements(multiLocations, "section"), "location-directory--visit-panel").length, 0);
