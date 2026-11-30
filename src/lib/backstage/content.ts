@@ -18,6 +18,7 @@ import { validateBlockManifests, type BlockManifest } from "./sync-blocks";
 import { previewRouteUrl, safeImageUrl, safeLinkUrl, safeSiteLinkUrl } from "../safe-url";
 import { sanitizeRichText } from "../sanitize-rich-text";
 import { googleAnalyticsId } from "../analytics";
+import { assertContactFormAnchors } from "../page-fragments";
 
 export interface HeadlessBlock {
   id: string;
@@ -297,11 +298,12 @@ const collectRequiredFieldIssues = (
   return issues;
 };
 
-const restaurantLayoutAdditions: Record<string, Record<string, string | null>> = {
+const compatibleBlockAdditions: Record<string, Record<string, string | null>> = {
   "starter-astro:hero@1": { variant: "compact" },
   "starter-astro:card-grid@1": { layout: null },
   "starter-astro:media-with-text@1": { section_width: "edge-to-edge", tone: null },
   "starter-astro:locations@1": { layout: "visit-panel" },
+  "starter-astro:contact-form@1": { html_id: null },
 };
 
 const blockFieldsForBuild = (
@@ -309,10 +311,10 @@ const blockFieldsForBuild = (
   accountFields: readonly Field[],
   blocks: readonly HeadlessBlock[],
 ): readonly Field[] => {
-  const additions = restaurantLayoutAdditions[manifest.registry_identity];
+  const additions = compatibleBlockAdditions[manifest.registry_identity];
   if (!additions || !Array.isArray(accountFields)) return manifest.schema.fields;
 
-  // Existing accounts can keep building with the previous schema until they opt into the new layouts.
+  // Existing accounts can keep building with their previous schema until they use a new field or option.
   return manifest.schema.fields.flatMap((field) => {
     if (!Object.hasOwn(additions, field.slug)) return [field];
     const addedOption = additions[field.slug];
@@ -381,6 +383,7 @@ export const assertPageBlockDefinitions = (
   }
 
   assertPageBlockVariants(pages, manifests);
+  for (const page of pages) assertContactFormAnchors(page.pathname, page.blocks);
 
   const manifestsByType = new Map(manifests.map((manifest) => [manifest.slug, manifest]));
   const valueIssues = pages.flatMap((page) => page.blocks.flatMap((block) => {
