@@ -1,7 +1,20 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { alignCategoryPrices, formatMenuPrice, normalizeMenu, selectMenuForIndex } from "../src/lib/backstage/menus";
+import { alignCategoryPrices, formatMenuPrice, normalizeMenu, publicMenuPdfUrl, selectMenuForIndex } from "../src/lib/backstage/menus";
+
+test("only direct public Backstage PDF URLs qualify for inline viewing", () => {
+  const pdf = "https://cdn.bckstg.app/media/123/Catering%20menu.PDF";
+  assert.equal(publicMenuPdfUrl(pdf), pdf);
+  for (const url of [
+    null, "http://cdn.bckstg.app/media/123/menu.pdf", "//cdn.bckstg.app/media/123/menu.pdf",
+    "https://cdn.bckstg.app.example.test/media/123/menu.pdf", "https://example.test/media/123/menu.pdf",
+    "https://cdn.bckstg.app@other.example.test/media/123/menu.pdf", "https://cdn.bckstg.app/media/123/menu.html",
+    "https://cdn.bckstg.app/media/123/nested/menu.pdf", `${pdf}?signature=private`, `${pdf}#page=2`,
+  ]) {
+    assert.equal(publicMenuPdfUrl(url), null, String(url));
+  }
+});
 
 test("preserves authored currency formatting for menu prices", () => {
   assert.equal(formatMenuPrice("$13.00"), "$13.00");

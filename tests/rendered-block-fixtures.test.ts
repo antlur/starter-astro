@@ -406,12 +406,14 @@ test("Headless API builds preserve a legacy restaurant's menu, visit, and footer
   const previousEnv = new Map(Object.keys(env).map((key) => [key, process.env[key]]));
   Object.assign(process.env, env);
 
-  const dinnerPdf = "https://cdn.example.test/dinner.pdf";
+  const dinnerPdf = "https://cdn.bckstg.app/media/1/dinner.pdf";
   const dinnerSummary = { id: "dinner-id", slug: "dinner", title: "Dinner", published_at: "2026-01-01", pdf_url: dinnerPdf };
   const brunchSummary = { id: "brunch-id", slug: "brunch", title: "Brunch", published_at: "2026-01-01" };
   const draftSummary = { id: "draft-id", slug: "draft", title: "Unpublished menu", published_at: null };
   const dinner = { ...dinnerSummary, categories: [{ title: "Tavern pies", items: [{ title: "House tavern pie" }] }] };
   const brunch = { ...brunchSummary, categories: [{ title: "Weekend brunch", items: [{ title: "French toast" }] }] };
+  const cateringPdf = "https://cdn.bckstg.app/media/2/catering.pdf";
+  const catering = { id: "catering-id", slug: "catering", title: "Catering", published_at: "2026-01-01", pdf_url: cateringPdf, categories: [] };
   const home = { id: "home", title: "Home", slug: "home", pathname: "/", is_home: true, blocks: [] };
   const waitlist = {
     id: "waitlist", title: "Waitlist", slug: "waitlist", pathname: "/waitlist", is_home: false,
@@ -452,6 +454,7 @@ test("Headless API builds preserve a legacy restaurant's menu, visit, and footer
     }],
     ["/menus/dinner", { type: "menu", data: dinner, meta: { id: dinner.id, type: "menu", path: "/menus/dinner", location } }],
     ["/menus/brunch", { type: "menu", data: brunch, meta: { id: brunch.id, type: "menu", path: "/menus/brunch" } }],
+    ["/menus/catering", { type: "menu", data: catering, meta: { id: catering.id, type: "menu", path: "/menus/catering" } }],
   ]);
   const navigation = {
     id: "navigation-1", name: "Main",
@@ -522,10 +525,26 @@ test("Headless API builds preserve a legacy restaurant's menu, visit, and footer
     assert.match(landing, /House tavern pie/);
     const landingLinks = linksIn(landing);
     assert.ok(landingLinks.includes(dinnerPdf));
+    assert.doesNotMatch(landing, /menu-page__pdf/);
     assert.ok(landingLinks.includes("/menus/brunch/"), `Expected a Brunch menu link in: ${landingLinks.join(", ")}`);
     assert.doesNotMatch(landing, /Unpublished menu/);
     assert.match(await htmlAt("menus/dinner"), /House tavern pie/);
     assert.match(await htmlAt("menus/brunch"), /French toast/);
+    const cateringHtml = await htmlAt("menus/catering");
+    assert.match(cateringHtml, /<h1\b[^>]*>Catering<\/h1>/);
+    assert.match(cateringHtml, /<meta name="robots" content="noindex,nofollow"/);
+    assert.ok(linksIn(cateringHtml).includes(cateringPdf));
+    const frames = footerWithClass(footerElements(parseDocument(cateringHtml), "iframe"), "menu-page__pdf");
+    assert.equal(frames.length, 1);
+    const frame = frames[0].attribs!;
+    const viewer = new URL(frame["data-pdf-mobile"]);
+    assert.equal(viewer.origin + viewer.pathname, "https://docs.google.com/gview");
+    assert.equal(viewer.searchParams.get("url"), cateringPdf);
+    assert.equal(frame["data-pdf-native"], cateringPdf);
+    assert.equal(frame.src, undefined);
+    assert.equal(frame.hidden, "");
+    assert.equal(frame.title, "Catering (PDF viewer)");
+    assert.equal(frame.referrerpolicy, "no-referrer");
     const homeLinks = linksIn(await htmlAt(""));
     assert.ok(homeLinks.some((href) => href === "/menus/" || href === "/menus"), `Expected the Menus navigation link in: ${homeLinks.join(", ")}`);
     assert.ok(homeLinks.includes(orderUrl));
@@ -564,7 +583,7 @@ test("Headless API builds preserve a legacy restaurant's menu, visit, and footer
       assert.equal(signup.attribs?.rel, "noopener noreferrer");
       assert.deepEqual(footerElements(footer, "form"), []);
     }
-    assert.deepEqual((await readdir(path.join(outDir, "menus"))).sort(), ["brunch", "dinner", "index.html"]);
+    assert.deepEqual((await readdir(path.join(outDir, "menus"))).sort(), ["brunch", "catering", "dinner", "index.html"]);
     for (const path of ["menu", "locations", "locations/tavern", "order-online", "reservations"]) {
       await assert.rejects(htmlAt(path), { code: "ENOENT" });
     }

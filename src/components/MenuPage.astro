@@ -1,6 +1,6 @@
 ---
 import { sanitizeRichText } from "../lib/sanitize-rich-text";
-import { formatMenuPrice, menuItemPricing, type SiteMenu } from "../lib/backstage/menus";
+import { formatMenuPrice, menuItemPricing, publicMenuPdfUrl, type SiteMenu } from "../lib/backstage/menus";
 import { menuCategoryFragments } from "../lib/page-fragments";
 import { safeLinkUrl } from "../lib/safe-url";
 import { menuStructuredData } from "../lib/structured-data";
@@ -17,6 +17,8 @@ interface Props {
 
 const { menu, menuRoutes, menuDirectoryPath, isEmbedded = false, menuCategoryIds } = Astro.props;
 const pdfUrl = safeLinkUrl(menu.pdfUrl);
+const inlinePdf = menu.categories.length === 0 ? publicMenuPdfUrl(pdfUrl) : null;
+const mobilePdfViewer = inlinePdf && `https://docs.google.com/gview?${new URLSearchParams({ embedded: "true", url: inlinePdf })}`;
 const categoryIds = menuCategoryIds ?? menuCategoryFragments(menu.categories.map(({ title }) => title));
 const visibleMenuRoutes = uniqueMenuRoutes(menuRoutes, Astro.url.pathname);
 ---
@@ -47,7 +49,12 @@ const visibleMenuRoutes = uniqueMenuRoutes(menuRoutes, Astro.url.pathname);
     </nav>
   )}
 
-  <div class="menu-page__categories">
+  {inlinePdf && (
+    <iframe class="menu-page__pdf" data-pdf-native={inlinePdf} data-pdf-mobile={mobilePdfViewer}
+      title={`${menu.title} (PDF viewer)`} referrerpolicy="no-referrer" hidden></iframe>
+  )}
+
+  {menu.categories.length > 0 && <div class="menu-page__categories">
     {menu.categories.map((category, index) => (
       <section class="menu-category" id={categoryIds[index]} aria-label={category.title} style={`--category-columns: ${category.columns ?? 2}`}>
         <header class="menu-category__header">
@@ -134,10 +141,19 @@ const visibleMenuRoutes = uniqueMenuRoutes(menuRoutes, Astro.url.pathname);
         {category.afterDescription && <div class="menu-category__after" set:html={sanitizeRichText(category.afterDescription)} />}
       </section>
     ))}
-  </div>
+  </div>}
 </section>
 
 <script>
+  const useMobilePdfViewer = window.matchMedia("(max-width: 760px)").matches;
+  document.querySelectorAll<HTMLIFrameElement>("[data-pdf-native]").forEach((frame) => {
+    const src = useMobilePdfViewer ? frame.dataset.pdfMobile : frame.dataset.pdfNative;
+    if (!src) return;
+    if (useMobilePdfViewer) frame.setAttribute("sandbox", "allow-scripts allow-same-origin");
+    frame.src = src;
+    frame.hidden = false;
+  });
+
   document.querySelectorAll<HTMLElement>("[data-menu-category-nav]").forEach((nav) => {
     const menu = nav.closest<HTMLElement>(".menu-page");
     if (!menu) return;
@@ -258,6 +274,14 @@ const visibleMenuRoutes = uniqueMenuRoutes(menuRoutes, Astro.url.pathname);
   .menu-page__download:hover {
     text-decoration: underline;
     text-underline-offset: 0.2em;
+  }
+
+  .menu-page__pdf:not([hidden]) {
+    display: block;
+    width: 100%;
+    height: clamp(28rem, 80vh, 72rem);
+    border: 0;
+    background: var(--theme-color-surface);
   }
 
   .menu-page__selector {
