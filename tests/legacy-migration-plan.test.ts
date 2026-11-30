@@ -122,6 +122,48 @@ test("rejects missing, malformed, or rendered menu selections without leaking so
   assert.doesNotMatch(JSON.stringify(rendered), /Unrelated menu|menu-1|menu-2/);
 });
 
+test("converts a full press archive and a standalone hosted signup without carrying embed HTML", () => {
+  const result = buildLegacyMigrationPlan([
+    page("press", "/press", [block("archive", "press", { title: "In the Press", show_all_articles: true })]),
+    page("club", "/email-club", [
+      block("intro", "textEditor", { content: "<p>Join our newsletter.</p>" }),
+      block("signup", "html", {
+        html: '<iframe src="https://secure.campaigner.com/CSB/Public/Form.aspx?fid=123456" title="Join &amp; save" style="height:450px"></iframe>',
+      }),
+    ]),
+  ]);
+
+  assert.deepEqual(result.report.issues, []);
+  assert.deepEqual(result.plan?.pages, [
+    { id: "press", pathname: "/press", blocks: [
+      { id: "archive", type: "press-archive", registryIdentity: "starter-astro:press-archive@1", data: { heading: "In the Press" } },
+    ] },
+    { id: "club", pathname: "/email-club", blocks: [
+      { id: "intro", type: "rich-text", registryIdentity: "starter-astro:rich-text@1", data: { body: "<p>Join our newsletter.</p>" } },
+      { id: "signup", type: "newsletter-signup", registryIdentity: "starter-astro:newsletter-signup@1",
+        data: { campaigner_form_id: "123456", title: "Join & save" } },
+    ] },
+  ]);
+});
+
+test("reports curated press and unsupported email club markup without exposing source values", () => {
+  const result = rejected([
+    page("press", "/press", [
+      block("curated", "press", { title: "Private press heading", show_all_articles: false }),
+      block("missing", "press", {}),
+    ]),
+    page("club", "/email-club", [block("mixed", "html", {
+      html: '<p>Private embed content</p><iframe src="https://secure.campaigner.com/CSB/Public/Form.aspx?fid=123456"></iframe>',
+    })]),
+  ]);
+  assert.deepEqual(result.report.issues, [
+    { code: "unsupported-configuration", pathname: "/press", blockId: "curated", blockType: "press", field: "show_all_articles" },
+    { code: "unsupported-configuration", pathname: "/press", blockId: "missing", blockType: "press", field: "show_all_articles" },
+    { code: "unsupported-configuration", pathname: "/email-club", blockId: "mixed", blockType: "html", field: "html" },
+  ]);
+  assert.doesNotMatch(JSON.stringify(result), /Private|123456/);
+});
+
 test("reports structural mapping gaps before conversion and redacts source values", () => {
   const privateValue = "private-customer-content-9f31";
   const result = rejected([page("home", "/", [

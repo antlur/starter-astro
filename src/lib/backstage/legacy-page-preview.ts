@@ -122,6 +122,13 @@ export const mapLegacyEditorialFields = (
       };
     case "textEditor":
       return { body: text(data.content) };
+    case "press":
+      return { heading: text(data.title) };
+    case "html": {
+      const signup = readLegacyCampaignerSignup(data.html);
+      if (!signup) throw new Error(`${describeBlock} is not a supported Campaigner signup embed.`);
+      return { campaigner_form_id: signup.id, title: signup.title };
+    }
     case "menu": {
       const menuId = text(data.menu_id).trim();
       if (!menuId) throw new Error(`${describeBlock} has no selected menu_id.`);
@@ -306,13 +313,6 @@ const mapLegacyBlock = (
           ...(Number.isFinite(count) && count > 0 ? { count } : {}),
         },
       };
-    }
-    case "press":
-      return { id, type: target, fields: { heading: text(data.title) } };
-    case "html": {
-      const signup = readLegacyCampaignerSignup(data.html);
-      if (!signup) throw new Error(`${describeBlock} is not a supported Campaigner signup embed.`);
-      return { id, type: target, fields: { campaigner_form_id: signup.id, title: signup.title } };
     }
     default:
       throw new Error(`Legacy page ${pagePath} block "${type}" at index ${index} has no implemented preview mapping.`);

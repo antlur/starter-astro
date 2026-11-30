@@ -13,7 +13,9 @@ const isMediaId = (value: unknown): value is number | string =>
   typeof value === "number" ? Number.isSafeInteger(value) && value > 0
     : typeof value === "string" && /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value));
 
-const convertibleTypes: ReadonlySet<string> = new Set(["hero", "textEditor", "imageGrid", "gallery", "form", "contactForm", "menu"]);
+const convertibleTypes: ReadonlySet<string> = new Set([
+  "hero", "textEditor", "imageGrid", "gallery", "form", "contactForm", "menu", "press", "html",
+]);
 const textFields = ["title", "subtitle", "content", "form_id", "html_id"];
 const widthValues = new Set<unknown>([true, false, 1, 0, "1", "0", "true", "false"]);
 const isReferenceId = (value: unknown): value is string =>
