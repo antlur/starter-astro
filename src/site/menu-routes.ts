@@ -128,7 +128,12 @@ export const menuRoutesForLocation = (
       : scope.path && pathWithin(route.path, scope.path));
 
     if (localRoutes.length > 0) {
-      scopedRoutes.push(...localRoutes);
+      const selected = localRoutes.find(({ path }) => normalizeRoutePath(path) === normalizeRoutePath(currentPath));
+      // A menu at its branch landing and beneath it is one choice. Use the detail unless the landing is active.
+      const detail = localRoutes.reduce((preferred, candidate) =>
+        pathWithin(candidate.path, preferred.path) ? candidate : preferred,
+      );
+      scopedRoutes.push(selected ?? detail);
       continue;
     }
 

@@ -65,6 +65,29 @@ test("scopes nested menu selectors to the location path and its assigned menus",
   ]);
 });
 
+test("branch menu switches prefer explicit nested details and keep the active landing", () => {
+  const food = normalizeMenu({ id: "food", title: "Food", slug: "food", categories: [] });
+  const beverage = normalizeMenu({ id: "beverage", title: "Beverage", slug: "beverage", categories: [] });
+  const branch = "/locations/north/";
+  const landing = branch + "menu/";
+  const foodDetail = landing + "food/";
+  const beverageDetail = landing + "beverage/";
+  const otherBranch = "/locations/south/";
+  const scope = { path: branch, locationId: "north", menuIds: [food.id, beverage.id], otherLocationPaths: [otherBranch] };
+  const routes = [
+    { path: landing, label: "Food", menu: food, locationId: "north" },
+    { path: otherBranch + "menu/food/", label: "Other Food", menu: food, locationId: "south" },
+    { path: foodDetail, label: "Food", menu: food, locationId: "north" },
+    { path: beverageDetail, label: "Beverage", menu: beverage, locationId: "north" },
+  ];
+  const paths = (candidates: typeof routes, current: string) =>
+    menuRoutesForLocation(candidates, current, scope).map(({ path }) => path);
+
+  assert.deepEqual(paths(routes, beverageDetail), [foodDetail, beverageDetail]);
+  assert.deepEqual(paths(routes, landing), [landing, beverageDetail]);
+  assert.deepEqual(paths(routes.filter(({ path }) => path !== foodDetail), beverageDetail), [landing, beverageDetail]);
+});
+
 test("omits cross-location menu choices for an ambiguous root menu route", () => {
   const shared = normalizeMenu({ id: "shared", title: "All Day", slug: "all-day", categories: [] });
   const northLunch = normalizeMenu({ id: "north-lunch", title: "Lunch", slug: "lunch", categories: [] });

@@ -13,9 +13,11 @@ interface Props {
   menuDirectoryPath?: string;
   isEmbedded?: boolean;
   menuCategoryIds?: string[];
+  locationName?: string;
 }
 
-const { menu, menuRoutes, menuDirectoryPath, isEmbedded = false, menuCategoryIds } = Astro.props;
+const { menu, menuRoutes, menuDirectoryPath, isEmbedded = false, menuCategoryIds, locationName } = Astro.props;
+const heading = locationName ? `${menu.title} \u2014 ${locationName}` : menu.title;
 const pdfUrl = safeLinkUrl(menu.pdfUrl);
 const inlinePdf = menu.categories.length === 0 ? publicMenuPdfUrl(pdfUrl) : null;
 const categoryIds = menuCategoryIds ?? menuCategoryFragments(menu.categories.map(({ title }) => title));
@@ -24,11 +26,11 @@ const visibleMenuRoutes = uniqueMenuRoutes(menuRoutes, Astro.url.pathname);
 
 {!isEmbedded && <JsonLd value={menuStructuredData(menu, Astro.site && new URL(Astro.url.pathname, Astro.site).href)} />}
 
-<section class:list={["menu-page", isEmbedded && "menu-page--embedded"]} aria-label={menu.title}>
+<section class:list={["menu-page", isEmbedded && "menu-page--embedded"]} aria-label={heading}>
   <header class="menu-page__header">
     {isEmbedded
       ? <h2 class="menu-page__title">{menu.title}</h2>
-      : <h1 class="menu-page__title">{menu.title}</h1>}
+      : <h1 class="menu-page__title">{heading}</h1>}
     {menu.subtitle && <p class="menu-page__subtitle">{menu.subtitle}</p>}
     {menuDirectoryPath && <a class="menu-page__location-link" href={menuDirectoryPath}>Menus by location</a>}
     {pdfUrl && <a class="menu-page__download" href={pdfUrl} target="_blank" rel="noopener noreferrer">Download Menu</a>}
