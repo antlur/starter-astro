@@ -1615,7 +1615,7 @@ const menuLinks = (node: HtmlNode): HtmlNode[] => footerElements(node, "a")
 const buildLocationFooterFixture = async (
   fixture: string | undefined,
   profile = "",
-  footer?: { promotions?: readonly unknown[]; brandLinks?: unknown },
+  footer?: { promotions?: readonly unknown[]; brandLinks?: unknown; partnerBadges?: readonly unknown[] },
 ) => {
   const outputDirectory = await mkdtemp(path.join(os.tmpdir(), "starter-astro-location-footer-"));
   process.env.NODE_ENV = "production";
@@ -1635,8 +1635,9 @@ const buildLocationFooterFixture = async (
         if (footer.promotions && id === path.join(root, "src/site/footer-promotions.ts")) {
           return `export const footerPromotions = ${JSON.stringify(footer.promotions)};`;
         }
-        if (footer.brandLinks && id === path.join(root, "src/site/footer-brand-links.ts")) {
-          return `export const footerBrandLinks = ${JSON.stringify(footer.brandLinks)};`;
+        if ((footer.brandLinks || footer.partnerBadges) && id === path.join(root, "src/site/footer-brand-links.ts")) {
+          return `export const footerBrandLinks = ${JSON.stringify(footer.brandLinks ?? { heading: "", items: [] })};
+            export const footerPartnerBadges = ${JSON.stringify(footer.partnerBadges ?? [])};`;
         }
       },
     }] } : undefined,
@@ -1722,12 +1723,16 @@ test("configured footer promotions preserve both external actions after visit de
   }
 });
 
-test("the optional footer logo row preserves ordered, accessible same-tab site links", async () => {
+test("footer sister links and partner badges render as separate ordered rows", async () => {
   const envKeys = ["NODE_ENV", "BACKSTAGE_SOURCE", "BACKSTAGE_FIXTURE", "BACKSTAGE_SITE_PROFILE", "SITE_INDEXABLE", "SITE_URL"] as const;
   const previousEnv = new Map(envKeys.map((key) => [key, process.env[key]]));
   const links = [
     { href: "https://cafe.example.test/?ref=a&branch=west", label: "Visit the Cafe", logo: { url: "/favicon.svg", width: 150, height: 40 }, tone: "dark" },
     { href: "https://tavern.example.test/", label: "Visit the Tavern", logo: { url: "https://media.example.test/logo.png", width: 120, height: 90 } },
+  ];
+  const badges = [
+    { href: "https://visitors.example.test/", label: "Tourism partner", logo: { url: "/favicon.svg", width: 120, height: 120 } },
+    { href: "https://awards.example.test/?venue=123&year=2024", label: "Guest Choice 2024", logo: { url: "/favicon.svg", width: 90, height: 90 } },
   ];
   let fixture: Awaited<ReturnType<typeof buildLocationFooterFixture>> | undefined;
   try {
@@ -1743,6 +1748,12 @@ test("the optional footer logo row preserves ordered, accessible same-tab site l
           links[1],
         ],
       },
+      partnerBadges: [
+        badges[0],
+        { ...badges[0], href: "http://unsafe.example.test/", label: "Insecure badge" },
+        { ...badges[1], label: " " },
+        badges[1],
+      ],
     });
     for (const file of ["index.html", "about/index.html"]) {
       const html: string = await fixture.readHtml(file);
@@ -1751,7 +1762,9 @@ test("the optional footer logo row preserves ordered, accessible same-tab site l
       const page: HtmlNode = parseDocument(html);
       assert.equal(footerElements(page, "h1").length, 1);
       const footer = footerElements(page, "footer")[0];
-      const [logoRow] = footerWithClass(footerElements(footer, "section"), "image-link-grid--logo-row");
+      const rows = footerWithClass(footerElements(footer, "section"), "image-link-grid--logo-row");
+      assert.equal(rows.length, 2);
+      const [logoRow, badgeRow] = rows;
       assert.equal(footerText(footerElements(logoRow, "h2")[0]), "Visit our sister locations");
       const anchors = footerElements(logoRow, "a");
       assert.equal(anchors.length, 2);
@@ -1768,10 +1781,16 @@ test("the optional footer logo row preserves ordered, accessible same-tab site l
         assert.equal(image.attribs?.loading, "lazy");
         assert.equal(image.attribs?.["data-logo-tone"], tone);
       });
+      assert.equal(badgeRow.attribs?.["aria-label"], "Partner and award badges");
+      assert.equal(footerElements(badgeRow, "h2").length, 0);
+      assert.deepEqual(footerElements(badgeRow, "a").map(({ attribs }) => [
+        attribs?.href, attribs?.["aria-label"], attribs?.target, attribs?.rel,
+      ]), badges.map(({ href, label }) => [href, `${label} (opens in a new tab)`, "_blank", "noopener noreferrer"]));
       const children = footer.children ?? [];
       const promo = children.find((node) => footerClasses(node).includes("call-to-action"));
       const base = children.find((node) => footerClasses(node).includes("site-footer__base"));
-      assert.ok(promo && base && children.indexOf(promo) < children.indexOf(logoRow) && children.indexOf(logoRow) < children.indexOf(base));
+      assert.ok(promo && base && children.indexOf(promo) < children.indexOf(logoRow));
+      assert.ok(children.indexOf(logoRow) < children.indexOf(badgeRow) && children.indexOf(badgeRow) < children.indexOf(base));
     }
     const missing: HtmlNode = await fixture.read("404.html");
     assert.equal(footerWithClass(footerElements(missing, "section"), "image-link-grid--logo-row").length, 0);
