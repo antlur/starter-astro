@@ -212,6 +212,12 @@ for a taller mark and more room for wide logos. This changes only the header,
 not the underlying logo or its aspect ratio. Use a tightly exported logo with
 a transparent background and check contrast against the header color.
 
+The footer uses the original logo by default. If a legacy site used an
+inverted logo on a dark footer, set `SITE_FOOTER_LOGO_TREATMENT=invert` and
+rebuild. Use it with single-color transparent marks and verify contrast
+against the Footer color set in Theme Tokens. This leaves the header logo
+and linked footer brand logos unchanged.
+
 Brand mapping is limited to slots declared in `brand.css`. A palette token `primary`
 maps to `--brand-color-primary`; custom tokens work the same way when a matching
 slot exists. Tokenless legacy names are trimmed, lowercased, and spaces become
