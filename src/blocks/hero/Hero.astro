@@ -41,6 +41,8 @@ const safeActions = actions.flatMap((action) => {
   return label && safeHref ? [{ label, href: safeHref }] : [];
 });
 const imageOnly = heroImages.length > 0 && !eyebrow && !heading && !body && safeActions.length === 0;
+const centeredLogo = imageOnly && Boolean(logoSrc);
+const logoDimensions = centeredLogo ? mediaDimensions(fields.logo) : null;
 const fullBleed = heroImages.length > 0 && (variant === "full-bleed-image" || imageOnly);
 const compact = variant === "compact" && !fullBleed;
 const hasCarousel = heroImages.length > 1;
@@ -50,9 +52,9 @@ const slideSources = await Promise.all(heroImages.map(({ src, dimensions }) =>
 const HeadingTag = isPrimary ? "h1" : "h2";
 ---
 
-<section class:list={["hero", fullBleed && "hero--full-bleed", imageOnly && "hero--image-only", !heroImages.length && !fullBleed && "hero--text-only", compact && "hero--compact"]}>
+<section class:list={["hero", fullBleed && "hero--full-bleed", imageOnly && "hero--image-only", centeredLogo && "hero--centered-logo", !heroImages.length && !fullBleed && "hero--text-only", compact && "hero--compact"]}>
   <div class="hero__copy">
-    {logoSrc && <img class="hero__logo" src={logoSrc} alt={logoAlt} width="480" height="180" />}
+    {logoSrc && <img class="hero__logo" src={logoSrc} alt={logoAlt} width={logoDimensions?.width ?? 480} height={logoDimensions?.height ?? 180} />}
     {eyebrow && <p class="eyebrow">{eyebrow}</p>}
     {heading && <HeadingTag>{heading}</HeadingTag>}
     {body && <div class="hero__body" set:html={body} />}
@@ -516,6 +518,41 @@ const HeadingTag = isPrimary ? "h1" : "h2";
     opacity: 1;
   }
 
+  .hero--centered-logo {
+    min-height: clamp(16rem, 80svh, 46rem);
+    padding: 0;
+  }
+
+  .hero--centered-logo .hero__copy {
+    position: absolute;
+    z-index: 2;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    max-width: none;
+    pointer-events: none;
+  }
+
+  .hero--centered-logo .hero__logo {
+    width: min(30rem, 75%);
+    height: 50%;
+    max-height: none;
+    margin: 0;
+    object-position: center;
+  }
+
+  .hero--centered-logo:has([data-hero-carousel]) .hero__logo {
+    max-width: calc(100% - 8rem);
+  }
+
+  .hero--centered-logo .hero__media {
+    z-index: auto;
+  }
+
+  .hero--centered-logo .hero__controls {
+    z-index: 3;
+  }
+
   .hero.hero--compact {
     min-height: 0;
     padding-block: 2.5rem;
@@ -595,6 +632,10 @@ const HeadingTag = isPrimary ? "h1" : "h2";
     .hero--full-bleed.hero--image-only {
       min-height: clamp(14rem, 56vw, 25rem);
       padding: 0;
+    }
+
+    .hero--full-bleed.hero--centered-logo {
+      min-height: max(14rem, 40svh);
     }
   }
 </style>

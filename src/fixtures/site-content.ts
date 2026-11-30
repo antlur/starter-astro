@@ -22,6 +22,8 @@ const fixtureRegularHours: SiteLocationHours[] = [
   { day: "Fri-Sat", value: "8 AM - 8 PM", order: 4 },
   { day: "Sun", value: "8 AM - 2 PM", order: 6 },
 ];
+const fixtureHeroLogo = { url: "/favicon.svg", alt: "Fieldwork Coffee mark", width: 64, height: 64 };
+const fixtureHeroPhoto = fixtureContent.site.openGraph?.image ?? "/favicon.svg";
 
 export const fixtureSiteContent: SiteContent = {
   ...fixtureContent,
@@ -358,18 +360,25 @@ export const fixtureSiteContent: SiteContent = {
           type: "hero",
           fields: {
             imageRotation: "automatic",
-            image: Array.from({ length: 10 }, (_, index) => ({ url: "/favicon.svg", alt: `Fixture image ${index + 1}` })),
+            image: Array.from({ length: 10 }, (_, index) => ({ url: fixtureHeroPhoto, alt: `Fixture image ${index + 1}` })),
+            logo: fixtureHeroLogo,
           },
         },
         {
           id: "fixture-qa-manual-hero",
           type: "hero",
-          fields: { image: ["/favicon.svg", "/favicon.svg"] },
+          fields: {
+            variant: "full-bleed-image",
+            heading: "Cafe stories",
+            image: [fixtureHeroPhoto, "/favicon.svg"],
+            logo: fixtureHeroLogo,
+            actions: [{ label: "Visit the cafe", href: "/location/" }],
+          },
         },
         {
           id: "fixture-qa-single-hero",
           type: "hero",
-          fields: { imageRotation: "automatic", image: ["/favicon.svg"] },
+          fields: { imageRotation: "automatic", image: [fixtureHeroPhoto], logo: fixtureHeroLogo },
         },
         {
           id: "fixture-qa-menu-special-first",
