@@ -90,6 +90,54 @@ const legacyBlockContracts: Readonly<Record<string, LegacyBlockContract>> = {
 export const legacyBlockContract = (type: string): LegacyBlockContract | undefined =>
   Object.hasOwn(legacyBlockContracts, type) ? legacyBlockContracts[type] : undefined;
 
+// Preview supplies resolved assets; the editable plan supplies the original media IDs.
+export const mapLegacyEditorialFields = (
+  type: string,
+  data: RecordValue,
+  imagesFor: (field: string) => unknown[],
+  describeBlock: string,
+): RecordValue | undefined => {
+  switch (type) {
+    case "hero":
+      if ("slides" in data) {
+        throw new Error(`${describeBlock} uses the unsupported legacy slides format.`);
+      }
+      return {
+        ...(isLegacyEnabled(data.full_width) ? { variant: "full-bleed-image" } : {}),
+        heading: "",
+        body: text(data.content),
+        image: imagesFor("bg_media_id"),
+        logo: imagesFor("logo_media_id")[0] ?? null,
+      };
+    case "textEditor":
+      return { body: text(data.content) };
+    case "imageGrid":
+    case "gallery": {
+      const columns = text(data.max_columns).trim() || "3";
+      if (!["2", "3", "4"].includes(columns)) {
+        throw new Error(`${describeBlock} has an unsupported max_columns value; Astro galleries support 2, 3, or 4 columns.`);
+      }
+      return {
+        heading: text(data.title),
+        columns,
+        image_fit: type === "imageGrid" ? "contain" : "cover",
+        images: imagesFor("media_ids").map((image) => ({ image, imageAlt: mediaAltText(image), caption: "" })),
+      };
+    }
+    case "form":
+    case "contactForm": {
+      const form = isRecord(data.form) ? data.form : {};
+      const htmlId = data.html_id;
+      return {
+        heading: text(data.title),
+        body: text(data.subtitle),
+        form_id: text(data.form_id) || text(form.id),
+        ...(htmlId != null && htmlId !== "" ? { html_id: htmlId } : {}),
+      };
+    }
+  }
+};
+
 const mapLegacyBlock = (
   value: unknown,
   pagePath: string,
@@ -153,22 +201,12 @@ const mapLegacyBlock = (
 
     return mediaFor(field, validate, description)[0] ?? null;
   };
+  const editorialFields = mapLegacyEditorialFields(type, data, imagesFor, describeBlock);
+  if (editorialFields) {
+    const { variant, ...fields } = editorialFields;
+    return { id, type: target, ...(type === "hero" ? { variant: text(variant) || null } : {}), fields };
+  }
   switch (type) {
-    case "hero":
-      if ("slides" in data) {
-        throw new Error(`${describeBlock} uses the unsupported legacy slides format.`);
-      }
-      return {
-        id,
-        type: target,
-        variant: isLegacyEnabled(data.full_width) ? "full-bleed-image" : null,
-        fields: {
-          heading: "",
-          body: text(data.content),
-          image: imagesFor("bg_media_id"),
-          logo: imagesFor("logo_media_id")[0] ?? null,
-        },
-      };
     case "hero-video": {
       const video = singleMediaFor("media", safeVideoUrl, "a supported video", true);
       const poster = singleMediaFor("poster", safeImageUrl, "a poster image", false);
@@ -181,29 +219,6 @@ const mapLegacyBlock = (
           body: "",
           video,
           poster,
-        },
-      };
-    }
-    case "textEditor":
-      return { id, type: target, fields: { body: text(data.content) } };
-    case "imageGrid":
-    case "gallery": {
-      const columns = text(data.max_columns).trim() || "3";
-      if (!["2", "3", "4"].includes(columns)) {
-        throw new Error(`${describeBlock} has an unsupported max_columns value; Astro galleries support 2, 3, or 4 columns.`);
-      }
-      return {
-        id,
-        type: target,
-        fields: {
-          heading: text(data.title),
-          columns,
-          image_fit: type === "imageGrid" ? "contain" : "cover",
-          images: imagesFor("media_ids").map((image) => ({
-            image,
-            imageAlt: mediaAltText(image),
-            caption: "",
-          })),
         },
       };
     }
@@ -286,21 +301,6 @@ const mapLegacyBlock = (
       const signup = readLegacyCampaignerSignup(data.html);
       if (!signup) throw new Error(`${describeBlock} is not a supported Campaigner signup embed.`);
       return { id, type: target, fields: { campaigner_form_id: signup.id, title: signup.title } };
-    }
-    case "form":
-    case "contactForm": {
-      const form = isRecord(data.form) ? data.form : {};
-      const htmlId = data.html_id;
-      return {
-        id,
-        type: target,
-        fields: {
-          heading: text(data.title),
-          body: text(data.subtitle),
-          form_id: text(data.form_id) || text(form.id),
-          ...(htmlId != null && htmlId !== "" ? { html_id: htmlId } : {}),
-        },
-      };
     }
     default:
       throw new Error(`Legacy page ${pagePath} block "${type}" at index ${index} has no implemented preview mapping.`);
