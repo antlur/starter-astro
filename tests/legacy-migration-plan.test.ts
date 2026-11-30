@@ -32,11 +32,11 @@ test("builds editable block mappings with raw media IDs and known legacy default
   const result = buildLegacyMigrationPlan([
     page("home", "/", [
       block("hero-wide", "hero", {
-        content: "<p>Welcome</p>", bg_media_id: [101, "102"], logo_media_id: [103], full_width: true,
+        content: "<p>Welcome</p>", bg_media_id: [101, "102"], logo_media_id: [103], full_width: true, stretched: false,
       }, { tunes: { FullWidthTune: { fullWidth: false } } }),
       block("hero-standard", "hero", { content: "Standard", bg_media_id: null, logo_media_id: [] }),
       block("gallery", "gallery", { title: "Gallery", max_columns: 4, media_ids: [201, "202"] }),
-      block("image-grid", "imageGrid", { title: "Posters", media_ids: [301] }),
+      block("image-grid", "imageGrid", { title: "Posters", media_ids: [301], stretched: false }),
       block("text", "textEditor", { content: "<p>Details</p>" }),
       block("form-with-anchor", "form", {
         title: "Contact", subtitle: "Get in touch", form_id: "form-1", html_id: "contact-form",
@@ -70,6 +70,7 @@ test("builds editable block mappings with raw media IDs and known legacy default
   const imageGrid = mapped(result.plan!, "image-grid");
   assert.equal(imageGrid.data.columns, "3");
   assert.equal(imageGrid.data.image_fit, "contain");
+  assert.equal(Object.hasOwn(imageGrid.data, "stretched"), false);
   assert.equal(Object.hasOwn(imageGrid.data, "photo_view"), false);
   assert.deepEqual((imageGrid.data.images as Array<{ image: unknown }>).map(({ image }) => image), [301]);
 
@@ -151,14 +152,18 @@ test("reports structural mapping gaps before conversion and redacts source value
   assert.doesNotMatch(blockedCli.stderr, /private-customer-content-9f31|media\.invalid/);
 });
 
-test("rejects duplicate block IDs and paths, unsafe or duplicate anchors, and unknown tunes", () => {
-  const stretchedForm = rejected([page("contact", "/contact", [
-    block("form", "contactForm", { form_id: "form-1", stretched: true }),
-  ])]);
-  assert.deepEqual(stretchedForm.report.issues, [{
-    code: "unsupported-configuration", pathname: "/contact", blockId: "form", blockType: "contactForm", field: "stretched",
-  }]);
+test("rejects active or malformed legacy stretch flags", () => {
+  for (const type of ["hero", "imageGrid", "contactForm"]) {
+    for (const stretched of [true, "false", 0]) {
+      const result = rejected([page("home", "/", [block("stretch", type, { stretched })])]);
+      assert.deepEqual(result.report.issues, [{
+        code: "unsupported-configuration", pathname: "/", blockId: "stretch", blockType: type, field: "stretched",
+      }]);
+    }
+  }
+});
 
+test("rejects duplicate block IDs and paths, unsafe or duplicate anchors, and unknown tunes", () => {
   assert.throws(() => buildLegacyMigrationPlan([page("home", "/", [
     block("duplicate", "textEditor", { content: "One" }),
     block("duplicate", "textEditor", { content: "Two" }),
