@@ -1,4 +1,4 @@
-import { mediaAltText, mediaDimensions, safeImageUrl, safeSiteLinkUrl } from "../safe-url";
+import { mediaAltText, mediaDimensions, safeExternalHttpsUrl, safeImageUrl, safeSiteLinkUrl } from "../safe-url";
 import { richTextToPlainText } from "../sanitize-rich-text";
 
 export interface SiteLocationHours {
@@ -64,6 +64,7 @@ export interface SiteLocation {
   imageWidth?: number;
   imageHeight?: number;
   loyaltyUrl: string | null;
+  emailSignupUrl?: string | null;
   hours: SiteLocationHours[];
   providerLinks?: Partial<Record<LocationService, LocationProviderLink[]>>;
   specialHours?: SiteSpecialHours[];
@@ -481,6 +482,7 @@ export const normalizeLocation = (value: unknown, index = 0): SiteLocation => {
     imageWidth: dimensions?.width,
     imageHeight: dimensions?.height,
     loyaltyUrl: safeSiteLinkUrl(value.loyalty_url),
+    emailSignupUrl: safeExternalHttpsUrl(value.email_signup_url),
     hours,
     providerLinks: normalizeProviderLinks(value),
     specialHours: normalizeSpecialHours(value.special_hours),

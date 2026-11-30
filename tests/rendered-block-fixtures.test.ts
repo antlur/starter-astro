@@ -527,12 +527,13 @@ test("Headless API builds preserve a legacy restaurant's menu, visit, and footer
   const orderUrl = "https://ordering.example.test/tavern";
   const reservationUrl = "https://reservations.example.test/tavern";
   const signupUrl = "https://newsletter.example.test/tavern";
+  const branchSignupUrl = "https://newsletter.example.test/branch?store=tavern&source=website";
   const loyaltyUrl = "https://rewards.example.test/tavern";
   const directionsUrl = "https://maps.example.test/tavern";
   const location = {
     id: "location-id", name: "Tavern", slug: "tavern", status: "open", menus: [dinnerSummary, brunchSummary, drinksSummary],
     address: "5 Main Street", city: "Example City", state: "IL", zip: "60173", phone: "847-555-0100",
-    map_link: directionsUrl, loyalty_url: loyaltyUrl, ordering_links: [], waitlist_links: [],
+    map_link: directionsUrl, loyalty_url: loyaltyUrl, email_signup_url: branchSignupUrl, ordering_links: [], waitlist_links: [],
     hours: [{ label: "Regular Hours", notes: " Ask inside for parking <validation>. ", days: [
       { day: "Monday", openTime: "11:00", closeTime: "00:00" },
       { day: "Friday", openTime: "11:00", closeTime: "01:00" },
@@ -662,6 +663,7 @@ test("Headless API builds preserve a legacy restaurant's menu, visit, and footer
     assert.ok(homeLinks.some((href) => href === "/menus/" || href === "/menus"), `Expected the Menus navigation link in: ${homeLinks.join(", ")}`);
     assert.ok(homeLinks.includes(orderUrl));
     assert.ok(homeLinks.includes(reservationUrl));
+    assert.equal(homeLinks.includes(branchSignupUrl), false);
     const visit = await htmlAt("location");
     assert.match(visit, /5 Main Street/);
     assert.match(visit, /11 AM - 12 AM/);
@@ -674,6 +676,13 @@ test("Headless API builds preserve a legacy restaurant's menu, visit, and footer
     assert.equal(footerElements(visitNoteGroups[1], "dl").length, 0);
     assert.ok(jsonLdDocuments(visit).every((schema) => !JSON.stringify(schema).includes("parking")));
     assert.ok(linksIn(visit).includes(loyaltyUrl));
+    const [visitMain] = footerElements(parseDocument(visit), "main");
+    const [branchSignup] = footerElements(visitMain, "a").filter(({ attribs }) => attribs?.href === branchSignupUrl);
+    assert.ok(branchSignup);
+    assert.equal(footerText(branchSignup), "Join the email list (opens in a new tab)");
+    assert.equal(branchSignup.attribs?.target, "_blank");
+    assert.equal(branchSignup.attribs?.rel, "noopener noreferrer");
+    assert.deepEqual(footerElements(visitMain, "form"), []);
     assert.ok(linksIn(visit).includes(directionsUrl));
     assert.ok(linksIn(visit).includes("tel:8475550100"));
     const waitlistPage = await htmlAt("waitlist");
