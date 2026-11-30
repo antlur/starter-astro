@@ -2,6 +2,7 @@ import { escapeText } from "entities";
 import { mediaAltText, safeImageUrl, safeSiteLinkUrl, safeVideoUrl } from "../safe-url";
 import { assertContactFormAnchors } from "../page-fragments";
 import { readLegacyCampaignerSignup } from "../campaigner-signup";
+import { normalizeOpenTableRestaurantId } from "../open-table";
 
 type RecordValue = Record<string, unknown>;
 
@@ -60,6 +61,11 @@ const formContract = {
   validateFields: unstretched,
 };
 const specialContract = { target: "menu-special", fields: ["title", "description", "price"] };
+const openTableContract = {
+  target: "open-table-reservations",
+  fields: ["rid"],
+  validateFields: { rid: (value: unknown) => normalizeOpenTableRestaurantId(value) !== null },
+};
 const homeFeatureMedia = ["box_1_image", "box_2_image", "box_3_image"] as const;
 const absentLink = (value: unknown): boolean => value == null || (typeof value === "string" && !value.trim());
 const optionalSafeLink = (value: unknown): boolean => absentLink(value) || safeSiteLinkUrl(value) !== null;
@@ -95,6 +101,7 @@ const legacyBlockContracts: Readonly<Record<string, LegacyBlockContract>> = {
   },
   events_latest: { target: "upcoming-events", fields: ["title", "count"] },
   press: { target: "press-archive", fields: ["title", "show_all_articles"], requiredEnabled: "show_all_articles" },
+  "opentable-widget": openTableContract,
   html: {
     target: "newsletter-signup",
     fields: ["html"],
@@ -145,6 +152,11 @@ export const mapLegacyEditorialFields = (
       const menuId = text(data.menu_id).trim();
       if (!menuId) throw new Error(`${describeBlock} has no selected menu_id.`);
       return { menu_id: menuId };
+    }
+    case "opentable-widget": {
+      const rid = normalizeOpenTableRestaurantId(data.rid);
+      if (!rid) throw new Error(`${describeBlock} requires a numeric OpenTable restaurant ID.`);
+      return { rid };
     }
     case "imageGrid":
     case "gallery": {

@@ -15,7 +15,7 @@ const isMediaId = (value: unknown): value is number | string =>
 
 const convertibleTypes: ReadonlySet<string> = new Set([
   "hero", "hero-video", "textEditor", "imageGrid", "gallery", "form", "contactForm", "menu", "press", "html",
-  "simpleMenuItem", "nonnopinos:simple_menu_item", "nonnopinos:home_feature",
+  "simpleMenuItem", "nonnopinos:simple_menu_item", "nonnopinos:home_feature", "opentable-widget",
 ]);
 const textFields = [
   "title", "subtitle", "content", "form_id", "html_id", "description", "price", "box_1_text", "box_2_text", "box_3_text",
