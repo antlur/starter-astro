@@ -14,6 +14,7 @@ interface ImportMetaEnv {
   readonly SITE_HEADER_LOGO_SIZE?: string;
   readonly SITE_LOCATION_CARD_DESCRIPTIONS?: string;
   readonly SITE_LOCATION_ORDER?: string;
+  readonly SITE_LOCATION_CARD_SERVICES?: string;
 }
 
 interface ImportMeta {
