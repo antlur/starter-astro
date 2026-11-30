@@ -1,6 +1,6 @@
 ---
 import { sanitizeRichText } from "../lib/sanitize-rich-text";
-import { formatMenuPrice, menuItemPricing, type SiteMenu } from "../lib/backstage/menus";
+import { formatMenuPrice, menuItemPricing, publicMenuPdfUrl, type SiteMenu } from "../lib/backstage/menus";
 import { menuCategoryFragments } from "../lib/page-fragments";
 import { safeLinkUrl } from "../lib/safe-url";
 import { menuStructuredData } from "../lib/structured-data";
@@ -17,6 +17,7 @@ interface Props {
 
 const { menu, menuRoutes, menuDirectoryPath, isEmbedded = false, menuCategoryIds } = Astro.props;
 const pdfUrl = safeLinkUrl(menu.pdfUrl);
+const inlinePdf = menu.categories.length === 0 ? publicMenuPdfUrl(pdfUrl) : null;
 const categoryIds = menuCategoryIds ?? menuCategoryFragments(menu.categories.map(({ title }) => title));
 const visibleMenuRoutes = uniqueMenuRoutes(menuRoutes, Astro.url.pathname);
 ---
@@ -47,7 +48,19 @@ const visibleMenuRoutes = uniqueMenuRoutes(menuRoutes, Astro.url.pathname);
     </nav>
   )}
 
-  <div class="menu-page__categories">
+  {inlinePdf && (
+    <div class="menu-page__pdf" data-menu-pdf={inlinePdf}>
+      <iframe title={`${menu.title} (PDF viewer)`} referrerpolicy="no-referrer" loading="lazy" hidden></iframe>
+      <canvas aria-hidden="true" hidden></canvas>
+      <div class="menu-page__pdf-controls" hidden>
+        <button type="button" data-pdf-previous>Previous</button>
+        <span role="status"></span>
+        <button type="button" data-pdf-next>Next</button>
+      </div>
+    </div>
+  )}
+
+  {menu.categories.length > 0 && <div class="menu-page__categories">
     {menu.categories.map((category, index) => (
       <section class="menu-category" id={categoryIds[index]} aria-label={category.title} style={`--category-columns: ${category.columns ?? 2}`}>
         <header class="menu-category__header">
@@ -134,10 +147,25 @@ const visibleMenuRoutes = uniqueMenuRoutes(menuRoutes, Astro.url.pathname);
         {category.afterDescription && <div class="menu-category__after" set:html={sanitizeRichText(category.afterDescription)} />}
       </section>
     ))}
-  </div>
+  </div>}
 </section>
 
 <script>
+  const useNativePdfViewer = !window.matchMedia("(max-width: 760px)").matches && navigator.pdfViewerEnabled;
+  document.querySelectorAll<HTMLElement>("[data-menu-pdf]").forEach((viewer) => {
+    const url = viewer.dataset.menuPdf;
+    if (!url) return;
+    const frame = viewer.querySelector("iframe");
+    if (useNativePdfViewer && frame) {
+      frame.src = url;
+      frame.hidden = false;
+    } else {
+      import("../lib/menu-pdf-preview").then(({ previewMenuPdf }) => previewMenuPdf(viewer, url)).catch(() => {
+        // The direct PDF link stays available if inline preview is unavailable.
+      });
+    }
+  });
+
   document.querySelectorAll<HTMLElement>("[data-menu-category-nav]").forEach((nav) => {
     const menu = nav.closest<HTMLElement>(".menu-page");
     if (!menu) return;
@@ -258,6 +286,39 @@ const visibleMenuRoutes = uniqueMenuRoutes(menuRoutes, Astro.url.pathname);
   .menu-page__download:hover {
     text-decoration: underline;
     text-underline-offset: 0.2em;
+  }
+
+  .menu-page__pdf iframe:not([hidden]) {
+    display: block;
+    width: 100%;
+    height: clamp(28rem, 80vh, 72rem);
+    border: 0;
+    background: var(--theme-color-surface);
+  }
+
+  .menu-page__pdf canvas:not([hidden]) {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .menu-page__pdf-controls:not([hidden]) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.625rem 0;
+  }
+
+  .menu-page__pdf-controls button {
+    min-height: 2.75rem;
+    padding: 0.25rem 0.625rem;
+    border: 1px solid currentColor;
+    border-radius: var(--theme-radius-button);
+  }
+
+  .menu-page__pdf-controls button:disabled {
+    opacity: 0.55;
   }
 
   .menu-page__selector {

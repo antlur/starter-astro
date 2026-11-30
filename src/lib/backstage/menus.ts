@@ -121,6 +121,9 @@ const safeDocumentUrl = (value: unknown): string | null => {
   }
 };
 
+export const publicMenuPdfUrl = (url: string | null): string | null =>
+  url && /^https:\/\/cdn\.bckstg\.app\/media\/\d+\/[^/?#]+\.pdf$/i.test(url) ? url : null;
+
 const normalizePricingColumns = (value: unknown): string[] => {
   if (Array.isArray(value)) {
     return value.map((column) => isRecord(column)

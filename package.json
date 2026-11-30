@@ -24,6 +24,7 @@
   "dependencies": {
     "@antlur/backstage": "2.1.0",
     "entities": "^8.1.0",
+    "pdfjs-dist": "6.5.438",
     "sanitize-html": "^2.17.7",
     "slugify": "1.6.9"
   },
