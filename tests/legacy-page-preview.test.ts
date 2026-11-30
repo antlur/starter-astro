@@ -222,7 +222,7 @@ test("keeps existing nightly specials in page order without adding a currency or
     { id: "second", block: "nonnopinos:simple_menu_item", data: { title: "Grilled trout", price: "Market price", description: "<p>With <em>lemon</em></p>" } },
   ])]).map(normalizePage);
   assert.deepEqual(pages[0].blocks, [
-    { id: "first", type: "menu-special", fields: { title: "Ricotta gnocchi", price: "25", description: "With sage and brown butter" }, variant: null },
+    { id: "first", type: "menu-special", fields: { title: " Ricotta gnocchi ", price: "25", description: "With sage and brown butter" }, variant: null },
     { id: "second", type: "menu-special", fields: { title: "Grilled trout", price: "Market price", description: "<p>With <em>lemon</em></p>" }, variant: null },
   ]);
 });

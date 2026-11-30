@@ -164,6 +164,80 @@ test("reports curated press and unsupported email club markup without exposing s
   assert.doesNotMatch(JSON.stringify(result), /Private|123456/);
 });
 
+test("converts a full-width hero, homepage feature and nightly specials into editable blocks", () => {
+  const result = buildLegacyMigrationPlan([
+    page("home", "/", [
+      block("hero", "hero", { bg_media_id: "10", logo_media_id: 11, full_width: true, stretched: true }),
+      block("feature", "nonnopinos:home_feature", {
+        title: "At the table", subtitle: "Dinner & drinks <tonight>",
+        box_1_text: "Nightly Specials", box_1_image: "21", box_1_url: "/weekly-specials",
+        box_2_text: "Catering", box_2_image: 22, box_2_url: "",
+        box_3_text: "Our dining room", box_3_image: [23],
+      }),
+      block("after", "textEditor", { content: "<p>Visit us.</p>" }),
+    ]),
+    page("specials", "/weekly-specials", [
+      block("first", "simpleMenuItem", { title: "Pasta ", description: "<p>Roasted tomatoes</p>", price: "25" }),
+      block("second", "nonnopinos:simple_menu_item", { title: "Trout", description: "Lemon sauce", price: "29.50" }),
+    ]),
+  ]);
+
+  assert.deepEqual(result.report.issues, []);
+  const plan = result.plan!;
+  assert.deepEqual(plan.pages.map(({ pathname, blocks }) => [pathname, blocks.map(({ id }) => id)]), [
+    ["/", ["hero", "feature", "feature:photo", "after"]], ["/weekly-specials", ["first", "second"]],
+  ]);
+  assert.deepEqual(mapped(plan, "hero").data, {
+    variant: "full-bleed-image", heading: "", body: "", image: ["10"], logo: 11,
+  });
+  assert.deepEqual(mapped(plan, "feature"), {
+    id: "feature", type: "card-grid", registryIdentity: "starter-astro:card-grid@1",
+    data: {
+      eyebrow: "Dig In", heading: "At the table", intro: "Dinner &amp; drinks &lt;tonight&gt;",
+      cards: [
+        { title: "Nightly Specials", image: "21", imageAlt: "", link_label: "Nightly Specials", link_url: "/weekly-specials/" },
+        { title: "Catering", image: 22, imageAlt: "", link_label: "Catering", link_url: "" },
+      ],
+    },
+  });
+  assert.deepEqual(mapped(plan, "feature:photo"), {
+    id: "feature:photo", type: "image", registryIdentity: "starter-astro:image@1",
+    data: { image: 23, imageAlt: "", caption: "Our dining room" },
+  });
+  assert.deepEqual(plan.pages[1].blocks.map(({ registryIdentity, data }) => [registryIdentity, data]), [
+    ["starter-astro:menu-special@1", { title: "Pasta ", description: "<p>Roasted tomatoes</p>", price: "25" }],
+    ["starter-astro:menu-special@1", { title: "Trout", description: "Lemon sauce", price: "29.50" }],
+  ]);
+});
+
+test("reports unpublishable home feature links, fields and derived IDs instead of dropping content", () => {
+  const unsafeLink = rejected([page("home", "/", [block("feature", "nonnopinos:home_feature", {
+    box_2_text: "Catering", box_2_url: "file:///private/local-catering-menu.pdf",
+  })])]);
+  assert.deepEqual(unsafeLink.report.issues.map(({ code, field }) => [code, field]), [["unsupported-configuration", "box_2_url"]]);
+  assert.doesNotMatch(JSON.stringify(unsafeLink), /local-catering-menu|Catering/);
+
+  const invalidFields = rejected([page("home", "/", [
+    block("hero", "hero", { stretched: true, full_width: false }),
+  ])]);
+  assert.deepEqual(invalidFields.report.issues.map(({ code, field }) => [code, field]), [["unsupported-configuration", "stretched"]]);
+
+  const malformed = rejected([page("home", "/", [
+    block("feature", "nonnopinos:home_feature", {
+      box_1_image: 4, box_2_text: "Catering", box_2_image: "../private", box_3_text: "Dining room",
+    }),
+    block("special", "simpleMenuItem", { title: " ", price: 25 }),
+  ])]);
+  assert.deepEqual(malformed.report.issues.map(({ field }) => field), ["box_2_image", "box_1_text", "box_3_image", "price", "title"]);
+  assert.doesNotMatch(JSON.stringify(malformed), /Catering|Dining room|\/private|25/);
+
+  const collision = rejected([page("home", "/", [
+    block("feature", "nonnopinos:home_feature", { box_3_image: 6 }),
+    block("feature:photo", "textEditor", { content: "Already exists" }),
+  ])]);
+  assert.deepEqual(collision.report.issues.map(({ code, field }) => [code, field]), [["unsupported-configuration", "box_3_image"]]);
+});
+
 test("reports structural mapping gaps before conversion and redacts source values", () => {
   const privateValue = "private-customer-content-9f31";
   const result = rejected([page("home", "/", [
