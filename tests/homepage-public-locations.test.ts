@@ -17,7 +17,7 @@ test("homepage shares only public locations with its layout and location-hours s
   ]);
   assert.match(homePage, /const publicLocations = content\.locations\.filter\(isPublicLocation\);/);
   assert.match(homePage, /locations=\{publicLocations\}/);
-  assert.match(layout, /const hasDetailedVisitSection = hasLocationsBlock && \(page\?\.blocks\.some/);
+  assert.match(layout, /const hasDetailedVisitSection = hasLocationsBlock && directoryBlocks\.some/);
   assert.match(layout, /pathname === "\/" && showLegacyLocationHours/);
   assert.match(layout, /<LocationHoursSection locations=\{locations\} \/>/);
   assert.doesNotMatch(homePage, /LocationHoursSection/);

@@ -3,6 +3,7 @@ import LocationDirectoryPage from "../../components/LocationDirectoryPage.astro"
 import type { HeadlessBlock } from "../../lib/backstage/content";
 import { isPublicLocation } from "../../lib/backstage/locations";
 import { getSiteBuild } from "../../site/build";
+import { locationBlockService, locationServices } from "../../site/location-choices";
 
 interface Props {
   block: HeadlessBlock;
@@ -12,12 +13,14 @@ interface Props {
 const { block, isPrimary } = Astro.props;
 const { routePlan } = await getSiteBuild();
 const locations = routePlan.locationRoutes.filter(({ location }) => isPublicLocation(location));
-const layout = block.fields.layout === "photo-grid" || block.fields.layout === "visit-panel" ? block.fields.layout : "compact";
+const { service, layout: selectedLayout } = block.fields;
+const purpose = locationBlockService(service);
+const layout = selectedLayout === "photo-grid" || (!purpose && selectedLayout === "visit-panel") ? selectedLayout : "compact";
 const heading = typeof block.fields.heading === "string" && block.fields.heading.trim()
-  || (layout === "visit-panel" ? "Location & Hours" : "Our locations");
+  || (purpose ? locationServices[purpose].label : layout === "visit-panel" ? "Location & Hours" : "Our locations");
 const intro = typeof block.fields.intro === "string" ? block.fields.intro : "";
 ---
 
 {locations.length > 0 && (
-  <LocationDirectoryPage locations={locations} menuRoutes={routePlan.menuRoutes} section={{ heading, intro, layout, isPrimary }} />
+  <LocationDirectoryPage locations={locations} purpose={purpose} menuRoutes={routePlan.menuRoutes} section={{ heading, intro, layout, isPrimary }} />
 )}

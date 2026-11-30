@@ -19,6 +19,7 @@ import { analyticsLink, googleAnalyticsId } from "../lib/analytics";
 import type { HeadlessPage, HeadlessWebsite, SiteNavigationItem } from "../lib/backstage/content";
 import type { SiteLocation } from "../lib/backstage/locations";
 import { getSiteBuild } from "../site/build";
+import { locationBlockService } from "../site/location-choices";
 import { isRestaurantProfile } from "../site/profile";
 
 interface Props {
@@ -82,8 +83,9 @@ const headerLogoSize = site.logo && import.meta.env.SITE_HEADER_LOGO_SIZE === "p
 const socialLinks = site.socialLinks;
 const visibleAlerts = alertsForPath(alerts, pathname);
 const hasPublicLocationRoutes = locationRoutes.length > 0;
-const hasLocationsBlock = hasPublicLocationRoutes && (page?.blocks.some(({ type }) => type === "locations") ?? false);
-const hasDetailedVisitSection = hasLocationsBlock && (page?.blocks.some(({ type, fields }) => type === "locations" && fields.layout === "visit-panel") ?? false);
+const directoryBlocks = page?.blocks.filter(({ type, fields }) => type === "locations" && !locationBlockService(fields.service)) ?? [];
+const hasLocationsBlock = hasPublicLocationRoutes && directoryBlocks.length > 0;
+const hasDetailedVisitSection = hasLocationsBlock && directoryBlocks.some(({ fields }) => fields.layout === "visit-panel");
 const hasAdditionalVisitDetails = locations.some((location) =>
   location.hours.length > 1 || (location.hourGroups?.length ?? 0) > 1 || location.specialHours?.length || location.mapEmbedUrl,
 );

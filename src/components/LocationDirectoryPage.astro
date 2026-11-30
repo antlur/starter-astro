@@ -3,7 +3,7 @@ import { GAEvents, GALocations } from "@antlur/backstage/constants/google-events
 import { sanitizeRichText } from "../lib/sanitize-rich-text";
 import { phoneLabel } from "../lib/phone-label";
 import { analyticsLink } from "../lib/analytics";
-import type { SiteLocation } from "../lib/backstage/locations";
+import type { LocationService, SiteLocation } from "../lib/backstage/locations";
 import LocationActions from "./LocationActions.astro";
 import LocationSchedule from "./LocationSchedule.astro";
 import { locationServiceLinks, locationServices, type LocationChoice } from "../site/location-choices";
@@ -21,12 +21,16 @@ const { id, locations, purpose, menuRoutes = [], section } = Astro.props;
 const visitPanel = section?.layout === "visit-panel";
 const condensedVisit = visitPanel && section?.condensed;
 const detailedVisit = visitPanel && !condensedVisit;
+const serviceSection = Boolean(section && purpose && purpose !== "menu");
+const services: readonly LocationService[] | undefined = purpose && purpose !== "menu"
+  ? purpose === "ordering" && serviceSection ? ["ordering", "delivery"] : [purpose]
+  : undefined;
 const showDescriptions = import.meta.env.SITE_LOCATION_CARD_DESCRIPTIONS !== "false" && !condensedVisit && !purpose && section?.layout !== "compact";
 const cards = locations.toSorted((left, right) => left.location.name.localeCompare(right.location.name))
   .flatMap((route) => {
     const menus = !purpose || purpose === "menu" ? menusForLocation(route, menuRoutes, locations) : [];
     if (purpose === "menu" && menus.length === 0) return [];
-    if (purpose && purpose !== "menu" && locationServiceLinks(route.location, purpose).length === 0) return [];
+    if (services && !services.some((service) => locationServiceLinks(route.location, service).length > 0)) return [];
     return [{ ...route, menus }];
   });
 const title = section?.heading ?? (purpose === "menu" ? "Choose a location" : purpose ? locationServices[purpose].label : "Our locations");
@@ -57,7 +61,20 @@ const LocationHeading = section && !section.isPrimary ? "h3" : "h2";
           <article class="location-card">
             <div class="location-card__content">
               <LocationHeading class="location-card__heading">{!purpose || purpose === "menu" ? location.name : <a href={path}>{location.name}</a>}</LocationHeading>
-              {location.addressLines.length > 0 && <address>{location.addressLines.map((line) => <span>{line}</span>)}</address>}
+              {location.addressLines.length > 0 && (
+                <address>
+                  {serviceSection && location.mapUrl ? (
+                    <a class="location-card__address-link" href={location.mapUrl}
+                      {...analyticsLink(GAEvents.CLICK_TO_MAP, { location: GALocations.LOCATION_CARD, store: location.slug })}>
+                      {location.addressLines.map((line) => <span>{line}</span>)}
+                    </a>
+                  ) : location.addressLines.map((line) => <span>{line}</span>)}
+                </address>
+              )}
+              {serviceSection && location.phone && (
+                <a class="location-card__phone" href={`tel:${location.phone.replace(/[^\d+]/g, "")}`}
+                  {...analyticsLink(GAEvents.CLICK_TO_CALL, { location: GALocations.LOCATION_CARD, store: location.slug })}>{phoneLabel(location.phone)}</a>
+              )}
               {regularHours && <p class="location-card__hours">{regularHours.day}: {regularHours.value}</p>}
               {description && <div class="location-card__description" set:html={description} />}
               {detailedVisit && (location.hours.length > 0 || Boolean(location.specialHours?.length)) && (
@@ -83,7 +100,7 @@ const LocationHeading = section && !section.isPrimary ? "h3" : "h2";
                       {location.phone && <a href={`tel:${location.phone.replace(/[^\d+]/g, "")}`} {...analyticsLink(GAEvents.CLICK_TO_CALL, { location: GALocations.LOCATION_CARD, store: location.slug })}>{phoneLabel(location.phone)}</a>}
                     </div>
                   )}
-                  {!condensedVisit && <LocationActions location={location} service={purpose} placement="location_card" />}
+                  {!condensedVisit && <LocationActions location={location} services={services} newTab={serviceSection} placement="location_card" />}
                 </>
               )}
             </div>
@@ -177,6 +194,15 @@ const LocationHeading = section && !section.isPrimary ? "h3" : "h2";
     font-style: normal;
     line-height: 1.65;
   }
+
+  .location-card__address-link,
+  .location-card__phone {
+    color: inherit;
+    overflow-wrap: anywhere;
+    text-underline-offset: 0.18em;
+  }
+
+  .location-card__address-link { display: grid; }
 
   .location-card__hours {
     margin: 0.5rem 0 0;

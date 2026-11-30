@@ -9,5 +9,8 @@ export const locationServices = {
 
 export type LocationChoice = "menu" | LocationService;
 
+export const locationBlockService = (value: unknown): LocationService | undefined =>
+  value === "ordering" || value === "reservation" || value === "waitlist" ? value : undefined;
+
 export const locationServiceLinks = (location: SiteLocation, service: LocationService) =>
   location.providerLinks?.[service] ?? [];
