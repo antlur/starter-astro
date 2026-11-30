@@ -1,6 +1,6 @@
 import { BackstageClient } from "@antlur/backstage";
 import type { AccountBlock, Alert, Field } from "@antlur/backstage";
-import { resolveLegacyFontStylesheets, resolveWebsiteDesignTokens } from "./theme-tokens";
+import { resolveBrandFontStylesheets, resolveWebsiteDesignTokens } from "./theme-tokens";
 import { brandTokenNames, readThemeTokenDeclarations } from "../../../backstage.theme-tokens";
 import backstageConfig from "../../../backstage.config";
 import type { BackstageUserConfig } from "@antlur/backstage/config";
@@ -826,12 +826,14 @@ export const normalizeWebsite = (
   const locationHoursFooter = value.location_hours_footer === "show" || value.location_hours_footer === "hide"
     ? value.location_hours_footer
     : undefined;
+  const themeVariables = resolveWebsiteDesignTokens(value, designConfig, brandTokenNames, readThemeTokenDeclarations, legacyPreview);
+  const usesBrandFont = Object.keys(themeVariables).some((name) => name.startsWith("--theme-font-"));
 
   return {
     locationHoursFooter,
     googleAnalyticsId: googleAnalyticsId(value.google_analytics_id),
-    themeVariables: resolveWebsiteDesignTokens(value, designConfig, brandTokenNames, readThemeTokenDeclarations, legacyPreview),
-    fontStylesheets: legacyPreview ? resolveLegacyFontStylesheets(value, designConfig) : undefined,
+    themeVariables,
+    fontStylesheets: legacyPreview || usesBrandFont ? resolveBrandFontStylesheets(value, designConfig) : undefined,
     name: optionalString(account?.name) ?? optionalString(value.app_name) ?? "Website",
     domain: optionalString(value.domain),
     meta: meta

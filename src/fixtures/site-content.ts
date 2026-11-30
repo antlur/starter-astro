@@ -7,13 +7,25 @@ import type { SiteLocationHours } from "../lib/backstage/locations";
 
 export const fixtureWebsiteDesign = {
   theme: { colors: { palette: [{ token: "primary", value: "#294c3d" }] } },
-  font_families: [{ name: "display", value: 'Georgia, "Times New Roman", serif' }],
+  font_families: [
+    { name: "display", value: 'Georgia, "Times New Roman", serif' },
+    { name: "Fixture Body", value: "Arial, sans-serif" },
+    { name: "Fixture Headings", value: "Georgia, serif" },
+    { name: "Fixture Navigation", value: '"Courier New", monospace' },
+  ],
   theme_tokens: {
     tokens: {
       action: { type: "color", cssVariable: "--theme-color-action", default: "#000" },
       "button-radius": { type: "radius", cssVariable: "--theme-radius-button", default: "6px" },
+      "body-font": { type: "font", cssVariable: "--theme-font-body" },
+      "heading-font": { type: "font", cssVariable: "--theme-font-heading" },
+      "navigation-font": { type: "font", cssVariable: "--theme-font-navigation" },
     },
-    values: { action: "palette:primary", "button-radius": "12px" },
+    values: {
+      action: "palette:primary", "button-radius": "12px",
+      "body-font": "font:Fixture Body", "heading-font": "font:Fixture Headings",
+      "navigation-font": "font:Fixture Navigation",
+    },
   },
 };
 

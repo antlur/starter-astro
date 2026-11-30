@@ -15,6 +15,19 @@ const website = (value?: unknown, palette: unknown[] = []) => ({
   theme: { colors: { palette } },
   theme_tokens: { tokens: { action: token }, values: { action: value } },
 });
+const fontDeclarations = {
+  "body-font": { label: "Body", type: "font", cssVariable: "--theme-font-body", default: 'Inter, "Avenir Next", Avenir, sans-serif' },
+  "heading-font": { label: "Headings", type: "font", cssVariable: "--theme-font-heading", default: 'Georgia, "Times New Roman", serif' },
+  "navigation-font": { label: "Navigation", type: "font", cssVariable: "--theme-font-navigation", default: 'Inter, "Avenir Next", Avenir, sans-serif' },
+} as const;
+const semanticFontWebsite = (values: Record<string, unknown>, tokens: unknown = fontDeclarations) => ({
+  font_families: [
+    { name: " Body Sans ", value: "Arial, sans-serif" },
+    { name: "Heading Serif", value: 'Georgia, "Times New Roman", serif' },
+    { name: "Navigation Sans", value: '"Courier New", monospace' },
+  ],
+  theme_tokens: { tokens, values },
+});
 
 test("theme declarations derive defaults from the existing CSS and resolve brand and semantic aliases", () => {
   const brand = readFileSync(new URL("../src/styles/tokens/brand.css", import.meta.url), "utf8");
@@ -24,10 +37,12 @@ test("theme declarations derive defaults from the existing CSS and resolve brand
   assert.deepEqual(tokens.link, { label: "Link", type: "color", cssVariable: "--theme-color-link", default: tokens.action.default });
   assert.equal(tokens["header-foreground"].default, "#FFFFFF");
   assert.equal(tokens["topbar-foreground"].default, tokens.foreground.default);
-  assert.deepEqual(Object.entries(tokens).filter(([, declaration]) => declaration.type !== "color"), [
+  assert.deepEqual(Object.entries(tokens).filter(([, declaration]) => declaration.type === "radius"), [
     ["button-radius", { label: "Button Radius", type: "radius", cssVariable: "--theme-radius-button", default: "6px" }],
   ]);
-  assert.ok(!Object.keys(tokens).some((key) => key.includes("font")));
+  assert.deepEqual(tokens["body-font"], fontDeclarations["body-font"]);
+  assert.deepEqual(tokens["heading-font"], fontDeclarations["heading-font"]);
+  assert.deepEqual(tokens["navigation-font"], fontDeclarations["navigation-font"]);
   assert.equal(brand, readFileSync(new URL("../src/styles/tokens/brand.css", import.meta.url), "utf8"));
 });
 
@@ -148,6 +163,72 @@ test("Backstage mode pulls explicit Brand colors and fonts even without theme de
   assert.deepEqual(resolveDesign(payload), expected);
   assert.deepEqual(normalizeWebsite(payload, backstageDesign).themeVariables, expected);
   assert.deepEqual(resolveDesign({ theme: { colors: { primary: "#ff0000" } } }), {});
+});
+
+test("semantic font overrides resolve trimmed Branding names to validated family stacks", () => {
+  const payload = semanticFontWebsite({
+    "body-font": "font:Body Sans",
+    "heading-font": "font:Heading Serif",
+    "navigation-font": "font:Navigation Sans",
+  });
+  const expected = {
+    "--theme-font-body": "Arial, sans-serif",
+    "--theme-font-heading": 'Georgia, "Times New Roman", serif',
+    "--theme-font-navigation": '"Courier New", monospace',
+  };
+
+  assert.deepEqual(resolveWebsiteThemeTokens(payload, themeTokenDeclarations), expected);
+  assert.deepEqual(resolveDesign(payload), expected);
+  assert.deepEqual(normalizeWebsite(payload, backstageDesign).themeVariables, expected);
+});
+
+test("semantic font overrides ignore invalid, orphaned, remapped, and local values", () => {
+  for (const value of [undefined, "", "font:Missing", "Arial, sans-serif", "var(--brand-font-body)", "font: Body Sans", "font:Body Sans ", "font:Body Sans\n"]) {
+    assert.deepEqual(resolveDesign(semanticFontWebsite({ "body-font": value })), {});
+  }
+  assert.deepEqual(resolveDesign({
+    ...semanticFontWebsite({ "removed-font": "font:Body Sans" }),
+    theme_tokens: {
+      tokens: { "removed-font": { ...fontDeclarations["body-font"], cssVariable: "--theme-font-body" } },
+      values: { "removed-font": "font:Body Sans" },
+    },
+  }), {});
+  for (const remote of [
+    { ...fontDeclarations["body-font"], type: "color" },
+    { ...fontDeclarations["body-font"], cssVariable: "--theme-font-heading" },
+    { ...fontDeclarations["body-font"], cssVariable: "--theme-color-action" },
+  ]) {
+    assert.deepEqual(resolveDesign(semanticFontWebsite({ "body-font": "font:Body Sans" }, { "body-font": remote })), {});
+  }
+  assert.deepEqual(resolveDesign({
+    ...semanticFontWebsite({ "body-font": "font:Body Sans" }),
+    font_families: [{ name: "Body Sans", value: "var(--unsafe)" }],
+  }), {});
+
+  const local = semanticFontWebsite({ "body-font": "font:Body Sans" });
+  assert.deepEqual(resolveWebsiteDesignTokens(local, { designTokens: { source: "local" } }, brandTokenNames, readThemeTokenDeclarations), {});
+  assert.deepEqual(normalizeWebsite(local, { designTokens: { source: "local" } }).themeVariables, {});
+});
+
+test("normal Headless loads only allowlisted Adobe stylesheets for a resolved semantic font", () => {
+  const kit = "https://use.typekit.net/example.css";
+  const secondKit = "https://use.typekit.net/abc123.css";
+  const payload = {
+    ...semanticFontWebsite({ "body-font": "font:Body Sans", "heading-font": "font:Missing" }),
+    font_urls: [
+      ` ${kit} `, kit, secondKit, "https://use.typekit.net/example.js", "http://use.typekit.net/example.css",
+      "https://use.typekit.net.evil.test/example.css", "https://use.typekit.net/example.css?x=1", null,
+    ],
+  };
+  const headless = normalizeWebsite(payload, backstageDesign);
+  assert.deepEqual(headless.themeVariables, { "--theme-font-body": "Arial, sans-serif" });
+  assert.deepEqual(headless.fontStylesheets, [kit, secondKit]);
+
+  const withoutResolvedFont = normalizeWebsite({
+    ...payload,
+    theme_tokens: { tokens: fontDeclarations, values: { "body-font": "Arial, sans-serif" } },
+  }, backstageDesign);
+  assert.equal(withoutResolvedFont.fontStylesheets, undefined);
 });
 
 test("Brand fills local slots while saved semantic overrides win and unsaved aliases remain in CSS", () => {
