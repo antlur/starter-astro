@@ -125,6 +125,20 @@ test("Astro renders editorial fixtures accessibly and shares sanitized rich-text
     assert.match(heroes[1]!, /data-hero-carousel/);
     assert.doesNotMatch(heroes[1]!, /data-hero-toggle/);
     assert.doesNotMatch(heroes[2]!, /data-hero-carousel|data-hero-toggle/);
+    const heroSections = footerWithClass(footerElements(parseDocument(html), "section"), "hero");
+    const centeredHeroes = footerWithClass(heroSections, "hero--centered-logo");
+    assert.equal(centeredHeroes.length, 2, "only photo heroes with a logo and no copy center the logo");
+    for (const hero of centeredHeroes) {
+      const [logo] = footerWithClass(footerElements(hero, "img"), "hero__logo");
+      assert.equal(logo?.attribs?.alt, "Fieldwork Coffee mark");
+      assert.equal(logo.attribs?.width, "64");
+      assert.equal(logo.attribs?.height, "64");
+    }
+    const heroWithCopy = heroSections.find((section) => footerElements(section, "h2").some((heading) => footerText(heading) === "Cafe stories"));
+    assert.ok(heroWithCopy);
+    assert.ok(!footerClasses(heroWithCopy).includes("hero--centered-logo"));
+    assert.equal(footerWithClass(footerElements(heroWithCopy, "img"), "hero__logo").length, 1);
+    assert.equal(footerElements(heroWithCopy, "a")[0]?.attribs?.href, "/location/");
     assert.equal([...html.matchAll(/<h1\b/g)].length, 1, "the page should have one primary heading");
     assert.match(html, /<h2\b[^>]*>Ricotta gnocchi<\/h2>[\s\S]*?>25<\/[^>]+>[\s\S]*?With <em>sage<\/em> and brown butter\.[\s\S]*?<h2\b[^>]*>Grilled trout<\/h2>[\s\S]*?>Market price<\/[^>]+>/);
     assert.doesNotMatch(html, /unsafeSpecial\(\)/);
@@ -761,6 +775,8 @@ test("noindex Headless API build renders Garden-shaped converted pages with the 
   };
   const selectedMenuId = "garden-selected-menu";
   const galleryImageUrl = "https://media.example.test/gallery.jpg";
+  const photo = { url: "/favicon.svg", width: 1200, height: 800 };
+  const logo = { url: "/favicon.svg", alt: "Garden Cafe mark", width: 320, height: 180 };
   const pageMetadata = [
     { id: "garden-home", title: "Garden Home", slug: "home", pathname: "/", is_home: true },
     { id: "garden-menu-page", title: "Garden Menu Page", slug: "menu", pathname: "/menu", is_home: false },
@@ -781,7 +797,10 @@ test("noindex Headless API build renders Garden-shaped converted pages with the 
     },
     {
       id: "garden-gallery", website_id: "garden-site", pathname: "/gallery", layout_id: null,
-      blocks: { blocks: [{ id: "garden-gallery-block", type: "gallery", data: { title: "Garden Gallery", max_columns: 3, media_ids: [101] } }] },
+      blocks: { blocks: [
+        { id: "garden-gallery-hero", type: "hero", data: { full_width: true, bg_media_id: [102], logo_media_id: [103] } },
+        { id: "garden-gallery-block", type: "gallery", data: { title: "Garden Gallery", max_columns: 3, media_ids: [101] } },
+      ] },
     },
     {
       id: "garden-contact", website_id: "garden-site", pathname: "/contact", layout_id: null,
@@ -806,6 +825,11 @@ test("noindex Headless API build renders Garden-shaped converted pages with the 
       settings: null,
       layout: null,
       blocks: plannedPage.blocks.map(({ id, type, data }) => {
+        if (id === "garden-gallery-hero") {
+          assert.deepEqual(data.image, [102]);
+          assert.equal(data.logo, 103);
+          return { id, type, fields: { ...data, image: [photo], logo } };
+        }
         if (type !== "image-gallery") return { id, type, fields: data };
         // The Headless API expands media IDs into asset objects after saving.
         const images = data.images as Array<{ image: number }>;
@@ -918,6 +942,11 @@ test("noindex Headless API build renders Garden-shaped converted pages with the 
     assert.doesNotMatch(menuPage, /Alternate Global Default/);
     assert.ok([home, menuPage].every((html) => html.includes(`href="${selectedMenu.pdf_url}"`)));
     assert.match(galleryPage, /<title>Garden Gallery Page/);
+    const [convertedHero] = footerWithClass(footerElements(parseDocument(galleryPage), "section"), "hero--centered-logo");
+    assert.ok(convertedHero);
+    const [convertedLogo] = footerWithClass(footerElements(convertedHero, "img"), "hero__logo");
+    assert.equal(convertedLogo?.attribs?.alt, "Garden Cafe mark");
+    assert.equal(convertedLogo.attribs?.width, "320");
     assert.ok(galleryPage.includes(`src="${galleryImageUrl}"`));
     assert.ok(galleryPage.includes("data-gallery-photo"));
     assert.match(contactPage, /Get in touch with Garden Cafe/);
