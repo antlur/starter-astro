@@ -1566,7 +1566,8 @@ test("publishes page-specific JSON-LD only for visible supported routes", async 
       assert.equal((offers[0] as Record<string, unknown>).price, "12.00");
       assert.doesNotMatch(JSON.stringify(menuSchema), /Review|River white bean stew|Market biscuit plate/);
 
-      const multiEvents = jsonLdDocuments(await multi.readHtml("events/index.html"));
+      const multiEventsHtml = await multi.readHtml("events/index.html");
+      const multiEvents = jsonLdDocuments(multiEventsHtml);
       assert.deepEqual(multiEvents, [], "The multi-location event list should not emit JSON-LD.");
       const multiEventHtml = await multi.readHtml("events/community-supper/index.html");
       const multiEvent = jsonLdDocuments(multiEventHtml);
@@ -1605,6 +1606,31 @@ test("publishes page-specific JSON-LD only for visible supported routes", async 
         },
       });
       assert.match(customEventHtml, /<address class="event-detail__location"[^>]*>\s*<strong[^>]*>Union Hall<\/strong>\s*<span[^>]*>19 Central Street<\/span>/);
+
+      const timeLabels = (html: string) => Array.from(
+        html.matchAll(/<time\b[^>]*\bdatetime="([^"]+)"[^>]*>([^<]*)<\/time>/g),
+        ([, timestamp, label]) => [timestamp, label],
+      );
+      const schedules = [
+        [
+          ["2099-07-10T22:00:00Z", "Friday, July 10, 2099"],
+          ["2099-07-11T22:00:00Z", "Saturday, July 11, 2099"],
+          ["2099-07-10T22:00:00Z", "5:00 PM"],
+          ["2099-07-11T22:00:00Z", "5:00 PM"],
+        ],
+        [
+          ["2099-07-12T22:00:00Z", "Sunday, July 12, 2099"],
+          ["2099-07-12T22:00:00Z", "5:00 PM"],
+          ["2099-07-13T01:00:00Z", "8:00 PM"],
+        ],
+        [
+          ["2099-07-15T22:00:00Z", "Wednesday, July 15, 2099"],
+          ["2099-07-15T22:00:00Z", "5:00 PM"],
+        ],
+      ];
+      const cards = [...multiEventsHtml.matchAll(/<article class="event-list__item"[^>]*>[\s\S]*?<\/article>/g)];
+      assert.deepEqual(cards.map(([html]) => timeLabels(html)), schedules);
+      assert.deepEqual([multiEventHtml, privateEventHtml, customEventHtml].map(timeLabels), schedules);
     } finally {
       await multi.cleanup();
     }
