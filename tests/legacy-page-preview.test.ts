@@ -59,6 +59,20 @@ const legacyPage = (pathname: string, blocks: unknown[]) => ({
   pathname, is_home: pathname === "/", blocks,
 });
 
+test("maps only the supported newsletter iframe and preserves the existing page path", () => {
+  const [page] = normalizeLegacyPreviewPages([legacyPage("/email-club", [{
+    id: "newsletter", block: "html",
+    data: { html: '<iframe title="Join the list" src="https://secure.campaigner.com/CSB/Public/Form.aspx?fid=2345"></iframe>' },
+  }])]);
+  assert.equal(page.pathname, "/email-club");
+  assert.deepEqual(page.blocks, [{
+    id: "newsletter", type: "newsletter-signup", fields: { campaigner_form_id: "2345", title: "Join the list" },
+  }]);
+  assert.throws(() => normalizeLegacyPreviewPages([legacyPage("/email-club", [{
+    id: "newsletter", block: "html", data: { html: "<div>custom markup</div>" },
+  }])]), /\/email-club.*not a supported Campaigner signup/);
+});
+
 test("adapts the full legacy press archive without trusting embedded article records", () => {
   const [page] = normalizeLegacyPreviewPages([legacyPage("/press", [{
     id: "press-1", block: "press",

@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 
 import { build } from "astro";
+import newsletterManifest from "../src/blocks/newsletter-signup/manifest.json";
 import archiveManifest from "../src/blocks/press-archive/manifest.json";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -409,6 +410,87 @@ test("legacy and Headless API builds render authored publisher archives without 
       if (value === undefined) delete process.env[name];
       else process.env[name] = value;
     }
+    await rm(output, { recursive: true, force: true });
+  }
+});
+
+test("newsletter renders only when submissions are explicitly enabled outside Legacy Preview", async () => {
+  const output = await mkdtemp(path.join(os.tmpdir(), "starter-newsletter-"));
+  const originalFetch = globalThis.fetch;
+  const env = {
+    NODE_ENV: "production",
+    BACKSTAGE_SOURCE: "api",
+    BACKSTAGE_PAGE_MODE: "headless",
+    BACKSTAGE_FORM_SUBMISSIONS_ENABLED: "false",
+    BACKSTAGE_API_KEY: "test-api-key",
+    BACKSTAGE_ACCOUNT_ID: "test-account-id",
+    BACKSTAGE_API_URL: "https://newsletter-backstage.test/api",
+    SITE_URL: "https://restaurant.example.test",
+    SITE_INDEXABLE: "false",
+  };
+  const previousEnv = new Map(Object.keys(env).map((key) => [key, process.env[key]]));
+  Object.assign(process.env, env);
+
+  const provider = "https://secure.campaigner.com/CSB/Public/Form.aspx?fid=123456";
+  globalThis.fetch = (async (input: RequestInfo | URL, options: RequestInit = {}) => {
+    assert.equal(options.method ?? "GET", "GET", "newsletter builds must never write");
+    const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
+    assert.equal(url.hostname, "newsletter-backstage.test", "never contact Campaigner at build time");
+    const requested = url.pathname.replace(/^\/api/, "");
+    if (requested === "/routes/resolve") {
+      const pathname = url.searchParams.get("path");
+      assert.ok(pathname === "/" || pathname === "/email-club/");
+      const id = pathname === "/" ? "home" : "email";
+      return Response.json({ type: "page", data: { id }, meta: { id, type: "page", path: pathname } });
+    }
+
+    const legacy = process.env.BACKSTAGE_PAGE_MODE === "legacy-preview";
+    const data = <T,>(value: T) => ({ data: value });
+    const responses: Record<string, unknown> = {
+      "/websites": data([{ id: "website-1", app_name: "Example Cafe" }]),
+      "/websites/website-1/routes": ["/", "/email-club"],
+      "/pages": data([
+        { id: "home", title: "Home", slug: "home", pathname: "/", is_home: true, blocks: [] },
+        { id: "email", title: "Email Club", slug: "email-club", pathname: "/email-club", is_home: false,
+          blocks: legacy
+            ? [{ id: "signup", block: "html", data: { html: `<iframe title="Join the list" src="${provider}" style="display:none"></iframe>` } }]
+            : [{ id: "signup", type: "newsletter-signup", fields: { campaigner_form_id: "123456", title: "Join the list" } }],
+        },
+      ]),
+      "/navigations": data([]),
+      "/locations": data([]),
+      "/alerts": data([]),
+      "/redirects": data([]),
+      "/modules": data([{ key: "cms.custom_blocks", enabled: true }]),
+      "/blocks": data([newsletterManifest]),
+    };
+    assert.ok(Object.hasOwn(responses, requested), `Unexpected mock request: ${requested}`);
+    return Response.json(responses[requested]);
+  }) as typeof globalThis.fetch;
+
+  try {
+    for (const [mode, allow] of [["legacy-preview", false], ["headless", false], ["headless", true]] as const) {
+      process.env.BACKSTAGE_PAGE_MODE = mode;
+      process.env.BACKSTAGE_FORM_SUBMISSIONS_ENABLED = String(mode === "legacy-preview" || allow);
+      const outDir = path.join(output, mode + "-" + allow);
+      await build({ root, outDir, logLevel: "silent" });
+      const html = await readFile(path.join(outDir, "email-club", "index.html"), "utf8");
+      assert.match(html, /<meta\b[^>]*name="robots"[^>]*content="noindex,nofollow"/);
+      if (allow) {
+        const frame = firstTag(html, /<iframe\b[^>]*>/, "hosted newsletter iframe");
+        assert.match(frame, attributePattern("title", "Join the list"));
+        assert.match(frame, attributePattern("src", provider));
+        assert.match(frame, attributePattern("referrerpolicy", "no-referrer"));
+        assert.match(html, /<a\b[^>]*href="https:\/\/secure\.campaigner\.com\/CSB\/Public\/Form\.aspx\?fid=123456"[^>]*>Open signup form/);
+      } else {
+        assert.doesNotMatch(html, /<iframe\b|secure\.campaigner\.com/);
+        assert.match(html, /submissions are disabled/i);
+      }
+      assert.doesNotMatch(html, /display:none/);
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const [key, value] of previousEnv) restoreEnv(key, value);
     await rm(output, { recursive: true, force: true });
   }
 });
