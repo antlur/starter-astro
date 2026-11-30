@@ -21,6 +21,7 @@ test("theme declarations derive defaults from the existing CSS and resolve brand
   const theme = readFileSync(new URL("../src/styles/tokens/theme.css", import.meta.url), "utf8");
   const tokens = themeDeclarationsFromCss(brand, theme);
   assert.equal(tokens.action.default, "#294C3D");
+  assert.deepEqual(tokens.link, { label: "Link", type: "color", cssVariable: "--theme-color-link", default: tokens.action.default });
   assert.equal(tokens["header-foreground"].default, "#FFFFFF");
   assert.equal(tokens["topbar-foreground"].default, tokens.foreground.default);
   assert.deepEqual(Object.entries(tokens).filter(([, declaration]) => declaration.type !== "color"), [
@@ -75,6 +76,19 @@ test("build resolves saved hex colors and palette tokens, including legacy palet
   assert.deepEqual(resolveWebsiteThemeTokens(website("palette:primary", [{ token: "primary", name: "Brand", value: "#123456" } ])), { "--theme-color-action": "#123456" });
   assert.deepEqual(resolveWebsiteThemeTokens(website("palette:Brand Blue", [{ name: "Brand Blue", value: "#def" } ])), { "--theme-color-action": "#DDEEFF" });
   assert.deepEqual(normalizeWebsite(website("#fff"), backstageDesign).themeVariables, { "--theme-color-action": "#FFFFFF" });
+});
+
+test("explicit link color can darken text independently without pinning the default action alias", () => {
+  const colors = (link: unknown) => ({
+    theme: { colors: { palette: [{ token: "deep-green", value: "#113E34" }] } },
+    theme_tokens: { tokens: themeTokenDeclarations, values: { link, action: "#fff", "primary-foreground": "#000" } },
+  });
+  const button = { "--theme-color-action": "#FFFFFF", "--theme-color-primary-foreground": "#000000" };
+  assert.deepEqual(resolveDesign(colors("palette:deep-green")), { ...button, "--theme-color-link": "#113E34" });
+  for (const value of [undefined, null, "", "palette:removed", "#123;display:none"]) {
+    assert.deepEqual(resolveDesign(colors(value)), button);
+  }
+  assert.deepEqual(resolveWebsiteDesignTokens(colors("#113E34"), { designTokens: { source: "local" } }, brandTokenNames, readThemeTokenDeclarations), {});
 });
 
 test("removed palette colors, cleared overrides, and invalid values fall back to declaration defaults", () => {

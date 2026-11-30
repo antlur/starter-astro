@@ -272,7 +272,7 @@ const visibleMenuRoutes = uniqueMenuRoutes(menuRoutes, Astro.url.pathname);
   }
 
   .menu-page__location-link {
-    color: var(--color-accent-strong);
+    color: var(--theme-color-link);
     font-weight: 650;
     text-underline-offset: 0.2em;
   }
@@ -344,13 +344,13 @@ const visibleMenuRoutes = uniqueMenuRoutes(menuRoutes, Astro.url.pathname);
   }
 
   .menu-page__selector a[aria-current="page"] {
-    border-color: var(--theme-color-action);
+    border-color: var(--theme-color-link);
     background: var(--theme-color-action);
     color: var(--theme-color-primary-foreground);
   }
 
   .menu-page__selector a:not([aria-current="page"]):hover {
-    border-color: var(--theme-color-action);
+    border-color: var(--theme-color-link);
   }
 
   .menu-page__category-nav {
@@ -473,7 +473,7 @@ const visibleMenuRoutes = uniqueMenuRoutes(menuRoutes, Astro.url.pathname);
   }
 
   .menu-category__pricing-scroll--active:focus-visible {
-    outline: 2px solid var(--color-accent-strong);
+    outline: 2px solid var(--theme-color-link);
     outline-offset: 3px;
   }
 

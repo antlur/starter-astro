@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 
 import { build } from "astro";
+import { readThemeTokenDeclarations } from "../backstage.theme-tokens";
 import { loadBlockManifests } from "../src/lib/backstage/block-manifests";
 import { buildLegacyFormPlan } from "../src/lib/backstage/legacy-form-plan";
 import { buildLegacyMigrationPlan } from "../src/lib/backstage/legacy-migration-plan";
@@ -810,6 +811,7 @@ test("noindex Headless API build renders Garden-shaped converted pages with the 
     NODE_ENV: "production",
     BACKSTAGE_SOURCE: "api",
     BACKSTAGE_PAGE_MODE: "headless",
+    BACKSTAGE_SITE_PROFILE: "restaurant",
     BACKSTAGE_FORM_SUBMISSIONS_ENABLED: "false",
     BACKSTAGE_API_KEY: "test-api-key",
     BACKSTAGE_ACCOUNT_ID: "test-account-id",
@@ -904,7 +906,10 @@ test("noindex Headless API build renders Garden-shaped converted pages with the 
   const menuReads: string[] = [];
   const resolvedPaths: string[] = [];
   const responses: Record<string, unknown> = {
-    "/websites": { data: [{ id: "website-1", app_name: "Garden Cafe" }] },
+    "/websites": { data: [{
+      id: "website-1", app_name: "Garden Cafe",
+      theme_tokens: { tokens: readThemeTokenDeclarations(), values: { action: "#FFFFFF", "primary-foreground": "#000000", link: "#113E34" } },
+    }] },
     "/websites/website-1/routes": ["/", "/menu", "/menu", "/gallery", "/contact"],
     "/pages": { data: apiPages },
     "/navigations": { data: [] },
@@ -975,6 +980,10 @@ test("noindex Headless API build renders Garden-shaped converted pages with the 
 
     for (const [pathname, html] of [["/", home], ["/menu/", menuPage], ["/gallery/", galleryPage], ["/contact/", contactPage]]) {
       assert.match(html, /<meta\b[^>]*name="robots"[^>]*content="noindex,nofollow"/, `${pathname} should remain noindex`);
+      const htmlRoot = firstTag(html, /<html\b[^>]*>/, "html tag");
+      for (const [name, value] of [["action", "#FFFFFF"], ["primary-foreground", "#000000"], ["link", "#113E34"]]) {
+        assert.match(htmlRoot, new RegExp(`--theme-color-${name}:\\s*${value}`));
+      }
     }
     assert.match(home, /Welcome to Garden Cafe/);
     assert.match(home, /<h2\b[^>]*class="menu-page__title"[^>]*>Garden Selected Menu<\/h2>/);

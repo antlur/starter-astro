@@ -114,8 +114,8 @@ const imageAlt = mediaAltText(block.fields.image);
     margin-block: 0.5rem 0;
   }
 
-  .menu-special__description :global(a) {
-    color: var(--theme-color-action);
+  .menu-special__description :global(a:not(.rich-text__button)) {
+    color: var(--theme-color-link);
     text-underline-offset: 0.2em;
   }
 

@@ -133,8 +133,8 @@ const HeadingTag = isPrimary ? "h1" : "h2";
     margin-top: 0.9rem;
   }
 
-  .media-text__body :global(a) {
-    color: var(--color-accent-strong);
+  .media-text__body :global(a:not(.rich-text__button)) {
+    color: var(--theme-color-link);
     font-weight: 700;
     text-underline-offset: 0.2em;
   }

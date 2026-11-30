@@ -69,8 +69,8 @@ const HeadingTag = isPrimary ? "h1" : "h2";
     margin-top: 1rem;
   }
 
-  .content-section__body :global(a) {
-    color: var(--color-accent-strong);
+  .content-section__body :global(a:not(.rich-text__button)) {
+    color: var(--theme-color-link);
     text-decoration-thickness: 0.08em;
     text-underline-offset: 0.18em;
   }

@@ -1303,6 +1303,12 @@
       "cssVariable": "--theme-color-action",
       "default": "#294C3D"
     },
+    "link": {
+      "label": "Link",
+      "type": "color",
+      "cssVariable": "--theme-color-link",
+      "default": "#294C3D"
+    },
     "accent": {
       "label": "Accent",
       "type": "color",
