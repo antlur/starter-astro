@@ -81,7 +81,7 @@ export interface SiteNavigationItem {
   text: string;
   url: string;
   newWindow: boolean;
-  style?: "link" | "button";
+  style?: "link" | "button" | "outline";
   menuId?: string;
   children: SiteNavigationItem[];
 }
@@ -769,7 +769,7 @@ const normalizeNavigationItem = (value: unknown): SiteNavigationItem => {
     text: value.text,
     url: normalizeNavigationUrl(value.url),
     newWindow: value.new_window === true,
-    style: value.style === "button" ? "button" : "link",
+    style: value.style === "button" || value.style === "outline" ? value.style : "link",
     ...(menuId ? { menuId } : {}),
     children: (value.children ?? []).map(normalizeNavigationItem),
   };
