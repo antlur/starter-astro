@@ -123,6 +123,7 @@ const homepageRestaurant = homepageLocation && locationStructuredData(homepageLo
     <meta name="robots" content={indexable ? "index,follow" : "noindex,nofollow"} />
     <meta name="description" content={description} />
     {themeColor && <meta name="theme-color" content={themeColor} />}
+    {site.fontStylesheets?.map((href) => <link rel="stylesheet" href={href} />)}
     <link rel="icon" href={site.faviconUrl || "/favicon.svg"} />
     {site.appleIconUrl && <link rel="apple-touch-icon" href={site.appleIconUrl} />}
     {canonicalUrl && <link rel="canonical" href={canonicalUrl} />}

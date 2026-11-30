@@ -1,6 +1,6 @@
 import { BackstageClient } from "@antlur/backstage";
 import type { AccountBlock, Alert, Field } from "@antlur/backstage";
-import { resolveWebsiteDesignTokens } from "./theme-tokens";
+import { resolveLegacyFontStylesheets, resolveWebsiteDesignTokens } from "./theme-tokens";
 import { brandTokenNames, readThemeTokenDeclarations } from "../../../backstage.theme-tokens";
 import backstageConfig from "../../../backstage.config";
 import type { BackstageUserConfig } from "@antlur/backstage/config";
@@ -88,6 +88,7 @@ export interface HeadlessWebsite {
   googleAnalyticsId?: string | null;
   locationHoursFooter?: "show" | "hide";
   themeVariables?: Record<string, string>;
+  fontStylesheets?: string[];
   name: string;
   domain: string | null;
   meta?: {
@@ -795,7 +796,11 @@ export const resolveFooterNavigation = async (
   return normalizeNavigation(await loadNavigation(footerNavigationId));
 };
 
-export const normalizeWebsite = (value: unknown, designConfig: Pick<BackstageUserConfig, "designTokens"> = backstageConfig): HeadlessWebsite => {
+export const normalizeWebsite = (
+  value: unknown,
+  designConfig: Pick<BackstageUserConfig, "designTokens"> = backstageConfig,
+  legacyPreview = false,
+): HeadlessWebsite => {
   if (!isRecord(value)) {
     throw new Error("Backstage did not return a website for this account.");
   }
@@ -820,7 +825,8 @@ export const normalizeWebsite = (value: unknown, designConfig: Pick<BackstageUse
   return {
     locationHoursFooter,
     googleAnalyticsId: googleAnalyticsId(value.google_analytics_id),
-    themeVariables: resolveWebsiteDesignTokens(value, designConfig, brandTokenNames, readThemeTokenDeclarations),
+    themeVariables: resolveWebsiteDesignTokens(value, designConfig, brandTokenNames, readThemeTokenDeclarations, legacyPreview),
+    fontStylesheets: legacyPreview ? resolveLegacyFontStylesheets(value, designConfig) : undefined,
     name: optionalString(account?.name) ?? optionalString(value.app_name) ?? "Website",
     domain: optionalString(value.domain),
     meta: meta
@@ -964,7 +970,7 @@ const loadSiteContent = async (
     ? normalizeLegacyPreviewPages(rawPages, await loadLegacyPageMedia(client, collectLegacyPageMediaIds(rawPages)))
     : rawPages;
   const normalizedPages = pagePayloads.map(normalizePage);
-  const website = normalizeWebsite(websites[0]);
+  const website = normalizeWebsite(websites[0], backstageConfig, legacyPreview);
   const pageMenuIds = normalizedPages.flatMap((page) => page.blocks.flatMap((block) => {
     if (block.type !== "menu") return [];
     const menuId = menuSelectionId(block.fields.menu_id);

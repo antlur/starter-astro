@@ -143,6 +143,66 @@ test("Brand fills local slots while saved semantic overrides win and unsaved ali
   assert.deepEqual(resolveDesign(website("palette:missing")), {});
 });
 
+test("legacy colors fill shared semantic roles without overwriting saved Theme values", () => {
+  const payload = {
+    ...website("#456", [{ token: "primary", value: "#abc" }]),
+    theme: { colors: {
+      palette: [{ token: "primary", value: "#abc" }], primary: "#123", primaryForeground: "#fff",
+      card: "#eee", background: "#fff", mutedForeground: "#777", footerLocation: "#135",
+      topbar: "#222", headerForeground: "#345", footerForeground: "#fff;display:none",
+      tertiary: "#876", "header;position": "#fff",
+    } },
+  };
+  assert.deepEqual(normalizeWebsite(payload, backstageDesign, true).themeVariables, {
+    "--brand-color-primary": "#AABBCC",
+    "--theme-color-action": "#445566",
+    "--theme-color-primary-foreground": "#FFFFFF",
+    "--theme-color-surface": "#EEEEEE",
+    "--theme-color-background": "#FFFFFF",
+    "--theme-color-muted": "#777777",
+    "--theme-color-footer-location": "#113355",
+    "--theme-color-topbar": "#222222",
+    "--theme-color-header-foreground": "#334455",
+  });
+  assert.deepEqual(normalizeWebsite(payload, backstageDesign).themeVariables, {
+    "--brand-color-primary": "#AABBCC", "--theme-color-action": "#445566",
+  });
+  assert.deepEqual(normalizeWebsite(payload, {}, true).themeVariables, {});
+});
+
+test("legacy fonts use the saved body, heading, and navigation roles and load only Adobe project CSS", () => {
+  const kit = "https://use.typekit.net/example.css";
+  const payload = {
+    font_families: [{ name: "default", value: "gelica, serif" }, { name: "nav-item", value: "Arial, sans-serif" }],
+    font_urls: [
+      kit, ` ${kit} `, "https://use.typekit.net/example.js", "http://use.typekit.net/example.css",
+      "https://use.typekit.net.evil.test/example.css", "https://use.typekit.net@evil.test/example.css",
+      "https://use.typekit.net:443/example.css", "https://use.typekit.net/example.css?x=1", null,
+    ],
+  };
+  const legacy = normalizeWebsite(payload, backstageDesign, true);
+  assert.deepEqual(legacy.themeVariables, {
+    "--brand-font-body": "gelica, serif",
+    "--brand-font-display": "gelica, serif",
+    "--theme-font-navigation": "Arial, sans-serif",
+  });
+  assert.deepEqual(legacy.fontStylesheets, [kit]);
+  assert.deepEqual(normalizeWebsite(payload, {}, true).fontStylesheets, []);
+  assert.equal(normalizeWebsite(payload, backstageDesign).fontStylesheets, undefined);
+  assert.deepEqual(normalizeWebsite({
+    ...payload,
+    font_families: [
+      ...payload.font_families, { name: "heading", value: "Georgia, serif" },
+      { name: "display", value: "Times, serif" }, { name: "body", value: "system-ui" },
+    ],
+  }, backstageDesign, true).themeVariables, {
+    "--brand-font-display": "Times, serif", "--brand-font-body": "system-ui", "--theme-font-navigation": "Arial, sans-serif",
+  });
+  assert.deepEqual(normalizeWebsite({
+    font_families: [{ name: "default", value: "var(--unsafe)" }, { name: "heading", value: "Georgia, serif" }],
+  }, backstageDesign, true).themeVariables, { "--brand-font-display": "Georgia, serif" });
+});
+
 test("Brand mappings are allowlisted by CSS, not palette order or arbitrary API property names", () => {
   assert.deepEqual(brandTokenNamesFromCss(":root { --brand-color-special: #abc; --brand-font-caption: serif; --ui-radius-sm: 1px; }"), ["--brand-color-special", "--brand-font-caption"]);
   const palette = [

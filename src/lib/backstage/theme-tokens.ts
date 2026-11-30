@@ -114,18 +114,62 @@ function fontStack(value: unknown): string | null {
   return families.join(", ");
 }
 
+const legacyColorRoles = {
+  background: "background",
+  card: "surface",
+  foreground: "foreground",
+  mutedForeground: "muted",
+  border: "border",
+  primary: "action",
+  primaryForeground: "primary-foreground",
+  accent: "accent",
+  accentForeground: "accent-foreground",
+  ring: "focus",
+  input: "input-border",
+  destructive: "error",
+  header: "header",
+  headerForeground: "header-foreground",
+  topbar: "topbar",
+  topbarForeground: "topbar-foreground",
+  footerLocation: "footer-location",
+  footerLocationForeground: "footer-location-foreground",
+  footer: "footer",
+  footerForeground: "footer-foreground",
+} as const;
+
+export function resolveLegacyFontStylesheets(
+  website: Record<string, unknown>,
+  config: Pick<BackstageUserConfig, "designTokens">,
+): string[] {
+  if (resolveDesignTokenSource(config) === "local" || !Array.isArray(website.font_urls)) return [];
+
+  // Only import project CSS from the provider used by the original Starter sites.
+  return [...new Set(website.font_urls.flatMap((value) => {
+    if (typeof value !== "string") return [];
+    const url = value.trim();
+    return /^https:\/\/use\.typekit\.net\/[a-z0-9]+\.css$/.test(url) ? [url] : [];
+  }))];
+}
+
 /** Read the already-fetched website only; local design never applies remote values. */
 export function resolveWebsiteDesignTokens(
   website: unknown,
   config: Pick<BackstageUserConfig, "designTokens">,
   brandNames: readonly string[],
   readThemeDeclarations: () => ThemeTokenDeclarations,
+  legacyTheme = false,
 ): Record<string, string> {
   if (resolveDesignTokenSource(config) === "local" || !isRecord(website)) return {};
   const allowed = new Set(brandNames);
   const properties: Record<string, string> = {};
-  const palette = isRecord(website.theme) && isRecord(website.theme.colors) && Array.isArray(website.theme.colors.palette)
-    ? website.theme.colors.palette.filter(isRecord) : [];
+  const colors = isRecord(website.theme) && isRecord(website.theme.colors) ? website.theme.colors : {};
+  if (legacyTheme) {
+    for (const [legacy, role] of Object.entries(legacyColorRoles)) {
+      const color = hex(colors[legacy]);
+      if (color) properties[`--theme-color-${role}`] = color;
+    }
+  }
+  const palette = Array.isArray(colors.palette) ? colors.palette.filter(isRecord) : [];
   // Explicit stable tokens take precedence over legacy display names, regardless of order.
   for (const entry of [...palette.filter((item) => item.token != null), ...palette.filter((item) => item.token == null)]) {
     const identifier = entry.token ?? (typeof entry.name === "string" ? entry.name.trim().toLowerCase().replace(/\s+/g, "-") : "");
@@ -138,10 +182,19 @@ export function resolveWebsiteDesignTokens(
   for (const entry of fonts) {
     if (typeof entry.name !== "string") continue;
     const identifier = entry.name.trim();
-    let name = identifier.startsWith("--brand-font-") ? identifier : `--brand-font-${identifier}`;
-    if (identifier === "heading" && !allowed.has(name)) name = "--brand-font-display";
+    const name = identifier.startsWith("--brand-font-") ? identifier : `--brand-font-${identifier}`;
     const value = fontStack(entry.value);
     if (allowed.has(name) && value && properties[name] === undefined) properties[name] = value;
   }
+  const namedFont = (name: string) =>
+    fonts.filter((entry) => typeof entry.name === "string" && entry.name.trim() === name)
+      .map((entry) => fontStack(entry.value)).find(Boolean);
+  const defaultFont = legacyTheme ? namedFont("default") : undefined;
+  const displayFont = (!allowed.has("--brand-font-heading") ? namedFont("heading") : undefined) || defaultFont;
+  if (displayFont && allowed.has("--brand-font-display")) properties["--brand-font-display"] ??= displayFont;
+  if (defaultFont && allowed.has("--brand-font-body")) properties["--brand-font-body"] ??= defaultFont;
+  const navigationFont = legacyTheme ? namedFont("nav-item") : undefined;
+  if (navigationFont && !properties["--brand-font-navigation"]) properties["--theme-font-navigation"] = navigationFont;
+
   return { ...properties, ...resolveWebsiteThemeTokens(website, readThemeDeclarations()) };
 }
