@@ -218,6 +218,13 @@ rebuild. Use it with single-color transparent marks and verify contrast
 against the Footer color set in Theme Tokens. This leaves the header logo
 and linked footer brand logos unchanged.
 
+To show two quick actions on mobile, set `SITE_MOBILE_ACTION_LAYOUT=paired`
+and rebuild. The bar uses the first two distinct top-level **Button** or
+**Outline** links in the site's Backstage Header navigation, in saved order.
+Both appear as outline buttons. No link is copied to a separate setting. If
+there are fewer than two eligible links, the existing single-action behavior
+is unchanged.
+
 Brand mapping is limited to slots declared in `brand.css`. A palette token `primary`
 maps to `--brand-color-primary`; custom tokens work the same way when a matching
 slot exists. Tokenless legacy names are trimmed, lowercased, and spaces become

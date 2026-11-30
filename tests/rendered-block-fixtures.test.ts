@@ -343,6 +343,7 @@ test("API builds render nested navigation and publish saved redirects", async ()
     "SITE_URL",
     "SITE_INDEXABLE",
     "SITE_FOOTER_LOGO_TREATMENT",
+    "SITE_MOBILE_ACTION_LAYOUT",
   ] as const;
   const previousEnv = new Map(envKeys.map((key) => [key, process.env[key]]));
   const previousFetch = globalThis.fetch;
@@ -469,8 +470,11 @@ test("API builds render nested navigation and publish saved redirects", async ()
     };
     assertPrimaryLogos(html);
     process.env.SITE_FOOTER_LOGO_TREATMENT = "invert";
+    process.env.SITE_MOBILE_ACTION_LAYOUT = "paired";
     await build({ root, outDir: outputDirectory, logLevel: "silent" });
-    assertPrimaryLogos(await readFile(path.join(outputDirectory, "index.html"), "utf8"), "invert");
+    const optedIn = await readFile(path.join(outputDirectory, "index.html"), "utf8");
+    assertPrimaryLogos(optedIn, "invert");
+    assert.doesNotMatch(optedIn, /<nav class="site-mobile-actions"/, "one outlined link is not enough to replace the default");
   } finally {
     globalThis.fetch = previousFetch;
     for (const key of envKeys) restoreEnv(key, previousEnv.get(key));
@@ -1511,6 +1515,30 @@ const buildLocationFooterFixture = async (
     cleanup: () => rm(outputDirectory, { recursive: true, force: true }),
   };
 };
+
+test("paired mobile quick actions reuse saved Header buttons in order on every page", async () => {
+  const envKeys = ["NODE_ENV", "BACKSTAGE_SOURCE", "BACKSTAGE_FIXTURE", "BACKSTAGE_SITE_PROFILE", "SITE_INDEXABLE", "SITE_URL", "SITE_MOBILE_ACTION_LAYOUT"] as const;
+  const previousEnv = new Map(envKeys.map((key) => [key, process.env[key]]));
+  let fixture: Awaited<ReturnType<typeof buildLocationFooterFixture>> | undefined;
+  try {
+    process.env.SITE_MOBILE_ACTION_LAYOUT = "paired";
+    fixture = await buildLocationFooterFixture(undefined, "restaurant");
+    for (const file of ["index.html", "about/index.html"]) {
+      const page: HtmlNode = await fixture.read(file);
+      const footer: HtmlNode = footerElements(page, "footer")[0];
+      const [actions] = footerWithClass(footerElements(footer, "nav"), "site-mobile-actions");
+      assert.equal(actions?.attribs?.["aria-label"], "Quick actions");
+      assert.equal(actions?.attribs?.["data-ga-location"], "mobile_action");
+      assert.deepEqual(footerElements(actions, "a").map((link) => [footerText(link), link.attribs?.href, link.attribs?.target]), [
+        ["Happenings", "/happenings/", undefined], ["Order online", "/menu/", undefined],
+      ]);
+      assert.equal(footerWithClass(footerElements(footer, "a"), "site-mobile-action").length, 0);
+    }
+  } finally {
+    await fixture?.cleanup();
+    for (const [key, value] of previousEnv) restoreEnv(key, value);
+  }
+});
 
 test("configured footer promotions preserve both external actions after visit details across CMS pages", async () => {
   const envKeys = ["NODE_ENV", "BACKSTAGE_SOURCE", "BACKSTAGE_FIXTURE", "BACKSTAGE_SITE_PROFILE", "SITE_INDEXABLE", "SITE_URL"] as const;

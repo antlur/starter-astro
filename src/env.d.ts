@@ -12,6 +12,7 @@ interface ImportMetaEnv {
   readonly GOOGLE_ANALYTICS_ID?: string;
   readonly SITE_DEMO_REVIEWS?: string;
   readonly SITE_HEADER_LOGO_SIZE?: string;
+  readonly SITE_MOBILE_ACTION_LAYOUT?: string;
   readonly SITE_FOOTER_LOGO_TREATMENT?: string;
   readonly SITE_LOCATION_CARD_DESCRIPTIONS?: string;
   readonly SITE_LOCATION_ORDER?: string;
