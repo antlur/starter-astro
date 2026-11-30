@@ -19,7 +19,10 @@ const listClass = variant === "header"
   {items.map((item) => (
     <li class={variant === "header" ? "site-nav-item" : "site-footer-nav-item"}>
       <a
-        class={variant === "header" ? item.style === "button" ? "site-nav-link site-nav-link--button" : "site-nav-link" : undefined}
+        class:list={[
+          variant === "header" && "site-nav-link",
+          item.style === "button" && (variant === "header" ? "site-nav-link--button" : "site-footer-nav-link--button"),
+        ]}
         href={item.url}
         target={item.newWindow ? "_blank" : undefined}
         rel={item.newWindow ? "noopener noreferrer" : undefined}
