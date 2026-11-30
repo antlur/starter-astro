@@ -46,6 +46,45 @@ test("loads only the Backstage-selected menu for the legacy plural collection", 
   assert.deepEqual(calls, ["dinner", "dinner"]);
 });
 
+test("single-menu landing-only keeps routes when their menu identity or use is not unambiguous", () => {
+  const menu = { ...fixtureSiteContent.menus[0], slug: "dinner", isPublished: true };
+  const location = { ...fixtureSiteContent.locations[0], menuIds: [menu.id] };
+  const landing = "/menu/";
+  const detail = "/menu/dinner/";
+  const content = {
+    ...fixtureSiteContent,
+    pages: fixtureSiteContent.pages.filter(({ is_home }) => is_home),
+    routePaths: ["/", landing, detail],
+    menus: [menu], locations: [location], alerts: [], navigation: [], footerNavigation: [],
+  };
+  const resolvedMenu = (path: string, id = menu.id, scope = location.id) => ({
+    path, value: { type: "menu", meta: { path, type: "menu", id, location: { id: scope } } },
+  });
+  const routes = [resolvedMenu(landing), resolvedMenu(detail)];
+  const planned = (source: typeof fixtureSiteContent = content, resolutions = routes, enabled = true) =>
+    buildSiteRoutePlan(source, [], [], resolutions, true, enabled);
+  const paths = (plan: ReturnType<typeof planned>) => plan.menuRoutes.map(({ path }) => path);
+
+  const optedIn = planned();
+  assert.deepEqual(paths(optedIn), [landing]);
+  assert.deepEqual(optedIn.applicationPaths, [landing]);
+  assert.deepEqual(optedIn.unhandledPaths, []);
+  assert.deepEqual(paths(planned(content, routes, false)), [landing, detail]);
+  assert.ok(paths(planned(content, [])).includes(detail));
+  assert.deepEqual(paths(planned(content, [resolvedMenu(landing), resolvedMenu(detail, menu.id, "other-location")])), [landing, detail]);
+
+  const linked = (url: string) => ({ id: "detail", text: "Dinner", url, newWindow: false, children: [] });
+  for (const url of [detail + "#entrees", "https://example.test/menu/dinner?source=footer"]) {
+    const footerNavigation = [{ ...linked(landing), children: [linked(url)] }];
+    const protectedPlan = planned({ ...content, footerNavigation });
+    assert.deepEqual(paths(protectedPlan), [landing, detail]);
+    assert.equal(protectedPlan.footerNavigation[0].children[0]?.url, url);
+  }
+  assert.deepEqual(paths(planned({ ...content, locations: [location, { ...location, id: "second", slug: "second" }] })), [landing, detail]);
+  assert.deepEqual(paths(planned({ ...content, menus: [menu, { ...menu, id: "another", slug: "brunch" }] })), [landing, detail]);
+  assert.throws(() => buildSiteRoutePlan(content, [detail], [], routes, true, true), /Application routes contains duplicate routes/);
+});
+
 test("fails indexable builds when later publication filters omit planned menu and location routes", () => {
   const menu = { ...fixtureSiteContent.menus[0], isPublished: false };
   const location = {
