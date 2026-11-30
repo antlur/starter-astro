@@ -286,7 +286,8 @@ const contentType = pressRoute?.kind === "detail" || eventRoute?.kind === "detai
     : route
       ? <BlueprintRouteContent route={route} />
       : menuRoute
-        ? <MenuPage menu={menuRoute.menu} menuRoutes={menuRoutes} menuDirectoryPath={menuDirectoryPath} />
+        ? <MenuPage menu={menuRoute.menu} menuRoutes={menuRoutes} menuDirectoryPath={menuDirectoryPath}
+            locationName={locationScopedMenu && locations.length > 1 ? currentLocation?.name : undefined} />
         : eventRoute
           ? <EventPage kind={eventRoute.kind} event={eventRoute.kind === "detail" ? eventRoute.event : undefined} events={events} locations={locations} indexPath={eventIndexPath} />
         : locationIndexPath || locationChooser

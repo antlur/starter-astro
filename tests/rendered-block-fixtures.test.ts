@@ -1448,6 +1448,7 @@ test("renders the global Location & Hours policy without duplicating authored or
     assert.equal(footerWithClass(footerElements(multiMenuChooser, "section"), "location-directory--visit-panel").length, 0);
     assert.ok(menuLinks(multiMenuChooser).length > 0, "The menu chooser retains location menu links.");
 
+    assert.deepEqual(footerElements(marketMenu, "h1").map(footerText), ["Market All Day \u2014 Market Street"]);
     const marketPanels = footerWithClass(footerElements(marketMenu, "section"), "location-directory--visit-panel");
     assert.equal(marketPanels.length, 1);
     const marketPanel = marketPanels[0];
