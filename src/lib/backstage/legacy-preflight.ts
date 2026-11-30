@@ -1,0 +1,82 @@
+import { legacyBlockContract } from "./legacy-page-preview";
+
+type RecordValue = Record<string, unknown>;
+type IssueCode = "assigned-layout" | "unsupported-block" | "unmapped-field" | "multiple-media";
+
+interface MappingIssue {
+  code: IssueCode;
+  pathname: string;
+  blockId?: string;
+  blockType?: string;
+  field?: string;
+}
+
+const record = (value: unknown): value is RecordValue =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const nonempty = (value: unknown): value is string =>
+  typeof value === "string" && value.trim().length > 0;
+
+export const legacyPreflight = (value: unknown) => {
+  if (!Array.isArray(value) || value.length === 0) {
+    throw new Error("Expected a nonempty editable page array from Backstage MCP get-pages-tool.");
+  }
+
+  const issues: MappingIssue[] = [];
+  const targets = new Map<string, number>();
+  const pageIds = new Set<string>();
+  let websiteId: string | undefined;
+  let blockCount = 0;
+
+  for (const [index, page] of value.entries()) {
+    if (!record(page) || !nonempty(page.id) || !nonempty(page.website_id)
+      || !nonempty(page.pathname) || !page.pathname.startsWith("/")
+      || (page.layout_id !== null && !nonempty(page.layout_id))
+      || !record(page.blocks) || !Array.isArray(page.blocks.blocks)) {
+      throw new Error(`Page ${index + 1} is not in the editable Backstage MCP shape. Do not use the rendered public pages endpoint.`);
+    }
+
+    if (websiteId && page.website_id !== websiteId) throw new Error("Export pages for exactly one website.");
+    if (pageIds.has(page.id)) throw new Error("The export contains a duplicate page ID.");
+    websiteId = page.website_id;
+    pageIds.add(page.id);
+
+    const pathname = page.pathname;
+    if (page.layout_id !== null || nonempty(page.template)) issues.push({ code: "assigned-layout", pathname });
+
+    // Report mapping coverage only; resolving field values and relationships needs a rehearsal.
+    for (const [blockIndex, block] of page.blocks.blocks.entries()) {
+      if (!record(block) || !(nonempty(block.id) || Number.isSafeInteger(block.id)) || !nonempty(block.type)
+        || !(record(block.data) || (Array.isArray(block.data) && block.data.length === 0))) {
+        throw new Error(`Page ${index + 1}, block ${blockIndex + 1} is not an editable block with type and data.`);
+      }
+
+      blockCount++;
+      const context = { pathname, blockId: String(block.id), blockType: block.type };
+      const contract = legacyBlockContract(block.type);
+      if (!contract) {
+        issues.push({ code: "unsupported-block", ...context });
+        continue;
+      }
+
+      targets.set(contract.target, (targets.get(contract.target) ?? 0) + 1);
+      const data = record(block.data) ? block.data : {};
+      for (const [field, fieldValue] of Object.entries(data)) {
+        if (!contract.fields.includes(field)) {
+          issues.push({ code: "unmapped-field", ...context, field });
+        } else if (contract.singleMedia?.includes(field) && Array.isArray(fieldValue) && fieldValue.length > 1) {
+          issues.push({ code: "multiple-media", ...context, field });
+        }
+      }
+    }
+  }
+
+  return {
+    scope: "editable-block-mapping-only",
+    pageCount: pageIds.size,
+    blockCount,
+    targets: Object.fromEntries([...targets].sort(([a], [b]) => a.localeCompare(b))),
+    issues,
+    cutoverVerified: false,
+  } as const;
+};

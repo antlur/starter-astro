@@ -86,6 +86,14 @@ The Upcoming Events block reads events from Backstage at build time and requires
 
 Legacy Preview is not the new-site setup or migration path. Do not use customer content or assets as starter data. New sites should use the default `headless` mode, sync the starter's account-block definitions, and create their own pages and content in Backstage. Legacy Preview is never a production publishing mode: it is API-only, rejects indexable output, does not change account settings, does not submit forms, and does not write to Backstage. Routes outside Backstage's canonical public route graph are not published.
 
+Before converting a legacy site, save the editable page array from the authenticated Backstage MCP `get-pages-tool` for one website outside the repository. Do not export the public `/pages` response: it can omit saved data. Confirm that the export contains all the website's pages; the MCP list has a result limit. Inspect it locally:
+
+```bash
+npm run --silent legacy:preflight -- /path/to/editable-pages.json
+```
+
+The command makes no network requests. It reports unsupported blocks, unmapped fields, fields with more media items than the shared renderer supports, and assigned layouts without printing content values. Exit `2` means mapping gaps were found; exit `1` means the input could not be inspected. Exit `0` means no mapping gaps were observed in that export, not that the site is ready to switch. Before cutover, verify all public routes and redirects, assets, provider links, form delivery, and the converted block definitions on an isolated rehearsal. Keep the old live renderer and routing unchanged until cutover is approved.
+
 The preview adapter reads rendered legacy blocks (`block` and `data`), not editable CMS data. It keeps selected menu and form IDs, preserves the order of hero and gallery images, and maps legacy `imageGrid` to an uncropped gallery for promotional graphics. Legacy `gallery` uses the regular Starter gallery without the old lightbox. Unresolved images and unsupported gallery column counts report the page and block instead of dropping content or choosing a different layout. Check the result against the legacy site before planning a cutover: the adapter cannot report content already omitted by the API, and it does not recreate routes implemented only by the old frontend.
 
 This bounded slice also maps legacy `hero-video` blocks with exactly one supported `media` asset and an optional single `poster` from their arrays, and preserves validated `html_id` anchors on legacy `form` and `contactForm` sections; missing video, malformed or multiple assets, duplicate anchors, or reserved IDs fail with page/block context.

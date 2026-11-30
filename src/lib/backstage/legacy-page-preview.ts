@@ -39,6 +39,37 @@ const isEnabled = (value: unknown): boolean =>
 
 const reservedLegacyAnchorIds = new Set<string>(sharedPageFragments);
 
+interface LegacyBlockContract {
+  target: string;
+  fields: readonly string[];
+  singleMedia?: readonly string[];
+}
+
+const galleryContract = { target: "image-gallery", fields: ["title", "max_columns", "media_ids"] };
+const formContract = { target: "contact-form", fields: ["title", "subtitle", "form_id", "form", "html_id"] };
+const specialContract = { target: "menu-special", fields: ["title", "description", "price"] };
+const legacyBlockContracts: Readonly<Record<string, LegacyBlockContract>> = {
+  hero: { target: "hero", fields: ["content", "bg_media_id", "logo_media_id", "full_width"], singleMedia: ["logo_media_id"] },
+  "hero-video": { target: "video-hero", fields: ["media", "poster"], singleMedia: ["media", "poster"] },
+  textEditor: { target: "rich-text", fields: ["content"] },
+  imageGrid: galleryContract,
+  gallery: galleryContract,
+  menu: { target: "menu", fields: ["menu_id"] },
+  simpleMenuItem: specialContract,
+  "nonnopinos:simple_menu_item": specialContract,
+  media_with_text: {
+    target: "media-with-text",
+    fields: ["title", "subtitle", "content", "media", "media_on_right", "full_width", "cta_label", "cta_url"],
+    singleMedia: ["media"],
+  },
+  events_latest: { target: "upcoming-events", fields: ["title", "count"] },
+  form: formContract,
+  contactForm: formContract,
+};
+
+export const legacyBlockContract = (type: string): LegacyBlockContract | undefined =>
+  Object.hasOwn(legacyBlockContracts, type) ? legacyBlockContracts[type] : undefined;
+
 const mapLegacyBlock = (
   value: unknown,
   pagePath: string,
@@ -52,6 +83,11 @@ const mapLegacyBlock = (
   const type = text(value.block);
   const data = isRecord(value.data) ? value.data : {};
   const id = String(value.id);
+  const contract = legacyBlockContract(type);
+  if (!contract) {
+    throw new Error(`Legacy page ${pagePath} uses unsupported block "${type || "unknown"}" at index ${index}.`);
+  }
+  const target = contract.target;
   const describeBlock = `Legacy page ${pagePath} block "${type}" (${id})`;
   const mediaFor = (
     field: string,
@@ -113,7 +149,7 @@ const mapLegacyBlock = (
       }
       return {
         id,
-        type: "hero",
+        type: target,
         variant: isEnabled(data.full_width) ? "full-bleed-image" : null,
         fields: {
           heading: "",
@@ -127,7 +163,7 @@ const mapLegacyBlock = (
       const poster = singleMediaFor("poster", safeImageUrl, "a poster image", false);
       return {
         id,
-        type: "video-hero",
+        type: target,
         fields: {
           eyebrow: "",
           heading: "",
@@ -138,7 +174,7 @@ const mapLegacyBlock = (
       };
     }
     case "textEditor":
-      return { id, type: "rich-text", fields: { body: text(data.content) } };
+      return { id, type: target, fields: { body: text(data.content) } };
     case "imageGrid":
     case "gallery": {
       const columns = text(data.max_columns).trim() || "3";
@@ -147,7 +183,7 @@ const mapLegacyBlock = (
       }
       return {
         id,
-        type: "image-gallery",
+        type: target,
         fields: {
           heading: text(data.title),
           columns,
@@ -163,19 +199,19 @@ const mapLegacyBlock = (
     case "menu": {
       const menuId = text(data.menu_id).trim();
       if (!menuId) throw new Error(`${describeBlock} has no selected menu_id.`);
-      return { id, type: "menu", fields: { menu_id: menuId } };
+      return { id, type: target, fields: { menu_id: menuId } };
     }
     case "simpleMenuItem":
     case "nonnopinos:simple_menu_item": {
       const title = text(data.title).trim();
       if (!title) throw new Error(`${describeBlock} has no dish title.`);
-      return { id, type: "menu-special", fields: { title, description: text(data.description), price: text(data.price) } };
+      return { id, type: target, fields: { title, description: text(data.description), price: text(data.price) } };
     }
     case "media_with_text": {
       const image = imagesFor("media")[0] ?? null;
       return {
         id,
-        type: "media-with-text",
+        type: target,
         fields: {
           heading: text(data.title),
           subheading: text(data.subtitle),
@@ -193,7 +229,7 @@ const mapLegacyBlock = (
       const count = Number(data.count);
       return {
         id,
-        type: "upcoming-events",
+        type: target,
         fields: {
           title: text(data.title),
           ...(Number.isFinite(count) && count > 0 ? { count } : {}),
@@ -206,7 +242,7 @@ const mapLegacyBlock = (
       const htmlId = htmlIdFor();
       return {
         id,
-        type: "contact-form",
+        type: target,
         fields: {
           heading: text(data.title),
           body: text(data.subtitle),
@@ -216,7 +252,7 @@ const mapLegacyBlock = (
       };
     }
     default:
-      throw new Error(`Legacy page ${pagePath} uses unsupported block "${type || "unknown"}" at index ${index}.`);
+      throw new Error(`Legacy page ${pagePath} block "${type}" at index ${index} has no implemented preview mapping.`);
   }
 };
 
