@@ -386,7 +386,7 @@ test("API builds render nested navigation and publish saved redirects", async ()
   }
 });
 
-test("Headless API builds preserve legacy plural menu landings, detail links, and aliases", async () => {
+test("Headless API builds preserve a legacy single-location restaurant's menu and visit links", async () => {
   const outDir = await mkdtemp(path.join(os.tmpdir(), "starter-plural-menus-"));
   const originalFetch = globalThis.fetch;
   const env = {
@@ -410,11 +410,29 @@ test("Headless API builds preserve legacy plural menu landings, detail links, an
   const dinner = { ...dinnerSummary, categories: [{ title: "Tavern pies", items: [{ title: "House tavern pie" }] }] };
   const brunch = { ...brunchSummary, categories: [{ title: "Weekend brunch", items: [{ title: "French toast" }] }] };
   const home = { id: "home", title: "Home", slug: "home", pathname: "/", is_home: true, blocks: [] };
+  const waitlist = {
+    id: "waitlist", title: "Waitlist", slug: "waitlist", pathname: "/waitlist", is_home: false,
+    blocks: [{ id: "message", type: "rich-text", fields: {
+      heading: "Get In Line", body: "<p>No locations are currently available to join the waitlist.</p>",
+    } }],
+  };
+  const richTextManifest = JSON.parse(await readFile(path.join(root, "src/blocks/rich-text/manifest.json"), "utf8"));
+  const orderUrl = "https://ordering.example.test/tavern";
+  const reservationUrl = "https://reservations.example.test/tavern";
+  const loyaltyUrl = "https://rewards.example.test/tavern";
+  const directionsUrl = "https://maps.example.test/tavern";
   const location = {
     id: "location-id", name: "Tavern", slug: "tavern", status: "open", menus: [dinnerSummary, brunchSummary],
+    address: "5 Main Street", city: "Example City", state: "IL", zip: "60173", phone: "847-555-0100",
+    map_link: directionsUrl, loyalty_url: loyaltyUrl, ordering_links: [], waitlist_links: [],
+    hours: [{ days: [
+      { day: "Monday", openTime: "11:00", closeTime: "00:00" },
+      { day: "Friday", openTime: "11:00", closeTime: "01:00" },
+    ] }],
   };
   const resolutions = new Map<string, unknown>([
     ["/", { type: "page", data: home, meta: { id: "home", type: "page", path: "/" } }],
+    ["/waitlist", { type: "page", data: waitlist, meta: { id: waitlist.id, type: "page", path: "/waitlist" } }],
     ["/location", { type: "location", data: location, meta: { id: location.id, type: "location", path: "/location" } }],
     ["/menus", {
       type: "menu", data: [brunchSummary, draftSummary, dinnerSummary],
@@ -425,18 +443,30 @@ test("Headless API builds preserve legacy plural menu landings, detail links, an
   ]);
   const navigation = {
     id: "navigation-1", name: "Main",
-    items: [{ id: "menus", parent_id: null, text: "Menus", url: "/menus", type: "link", style: "link", children: [] }],
+    items: [
+      { id: "menus", parent_id: null, text: "Menus", url: "/menus", type: "link", style: "link", children: [] },
+      { id: "reservations", parent_id: null, text: "Reservations", url: reservationUrl, type: "link", style: "link", children: [] },
+      { id: "order", parent_id: null, text: "Order Online", url: orderUrl, type: "link", style: "button", children: [] },
+    ],
   };
+  const redirects = [
+    ["/menu", "/menus/", 301],
+    ["/locations", "/location/", 302],
+    ["/locations/tavern", "/location/", 301],
+  ] as const;
   const responses: Record<string, unknown> = {
     "/websites": { data: [{ id: "website-1", app_name: "Tavern Fixture", header_navigation_id: navigation.id }] },
     "/websites/website-1/routes": [...resolutions.keys(), "/menus/brunch"],
-    "/pages": { data: [home] },
+    "/pages": { data: [home, waitlist] },
     "/navigations": { data: [navigation] },
     "/navigations/navigation-1": { data: navigation },
     "/locations": { data: [location] },
     "/alerts": { data: [] },
-    "/modules": { data: [] },
-    "/redirects": { data: [{ account_id: env.BACKSTAGE_ACCOUNT_ID, source_url: "/menu", target_url: "/menus/", status_code: 301 }] },
+    "/modules": { data: [{ key: "cms.custom_blocks", enabled: true }] },
+    "/blocks": { data: [richTextManifest] },
+    "/redirects": { data: redirects.map(([source_url, target_url, status_code]) => ({
+      account_id: env.BACKSTAGE_ACCOUNT_ID, source_url, target_url, status_code,
+    })) },
   };
   const menuReads: string[] = [];
   globalThis.fetch = (async (input: RequestInfo | URL, options: RequestInit = {}) => {
@@ -476,9 +506,28 @@ test("Headless API builds preserve legacy plural menu landings, detail links, an
     assert.match(await htmlAt("menus/brunch"), /French toast/);
     const homeLinks = linksIn(await htmlAt(""));
     assert.ok(homeLinks.some((href) => href === "/menus/" || href === "/menus"), `Expected the Menus navigation link in: ${homeLinks.join(", ")}`);
+    assert.ok(homeLinks.includes(orderUrl));
+    assert.ok(homeLinks.includes(reservationUrl));
+    const visit = await htmlAt("location");
+    assert.match(visit, /5 Main Street/);
+    assert.match(visit, /11 AM - 12 AM/);
+    assert.match(visit, /11 AM - 1 AM/);
+    assert.ok(linksIn(visit).includes(loyaltyUrl));
+    assert.ok(linksIn(visit).includes(directionsUrl));
+    assert.ok(linksIn(visit).includes("tel:8475550100"));
+    const waitlistPage = await htmlAt("waitlist");
+    assert.match(waitlistPage, /<h1\b[^>]*>Get In Line<\/h1>/);
+    assert.match(waitlistPage, /No locations are currently available to join the waitlist/);
+    const waitlistMain = footerElements(parseDocument(waitlistPage), "main")[0];
+    assert.ok(waitlistMain);
+    assert.deepEqual(footerElements(waitlistMain, "form"), []);
+    assert.deepEqual(footerElements(waitlistMain, "a"), []);
     assert.deepEqual((await readdir(path.join(outDir, "menus"))).sort(), ["brunch", "dinner", "index.html"]);
-    await assert.rejects(htmlAt("menu"), { code: "ENOENT" });
-    assert.equal(await readFile(path.join(outDir, "_redirects"), "utf8"), "/menu /menus/ 301\n");
+    for (const path of ["menu", "locations", "locations/tavern", "order-online", "reservations"]) {
+      await assert.rejects(htmlAt(path), { code: "ENOENT" });
+    }
+    assert.equal(await readFile(path.join(outDir, "_redirects"), "utf8"),
+      "/menu /menus/ 301\n/locations /location/ 302\n/locations/tavern /location/ 301\n");
     assert.deepEqual(menuReads, [dinner.id]);
   } finally {
     globalThis.fetch = originalFetch;
