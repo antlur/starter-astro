@@ -58,6 +58,11 @@ export const safeLinkUrl = (value: unknown): string | null => {
   }
 };
 
+export const safeExternalHttpsUrl = (value: unknown): string | null => {
+  const url = safeLinkUrl(value);
+  return url && !/[\s\\]/.test(url) && /^https:\/\/[^/?#@]+(?=[/?#]|$)/i.test(url) ? url : null;
+};
+
 export const safeSiteLinkUrl = (value: unknown): string | null => {
   const safeUrl = safeLinkUrl(value);
   if (!safeUrl || !isLocalPath(safeUrl)) return safeUrl;

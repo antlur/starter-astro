@@ -5,9 +5,11 @@ import { mediaDimensions, safeImageUrl, safeSiteLinkUrl } from "../../lib/safe-u
 interface Props {
   block: HeadlessBlock;
   isPrimary: boolean;
+  presentation?: "logo-row";
 }
 
-const { block, isPrimary } = Astro.props;
+const { block, isPrimary, presentation } = Astro.props;
+const logoRow = presentation === "logo-row";
 const text = (value: unknown): string => typeof value === "string" ? value.trim() : "";
 const heading = text(block.fields.heading);
 const columns = ["2", "3", "4"].includes(text(block.fields.columns)) ? text(block.fields.columns) : "3";
@@ -20,19 +22,20 @@ const items = Array.isArray(block.fields.items)
       const dimensions = mediaDimensions(item.image) ?? { width: 1200, height: 900 };
       const href = safeSiteLinkUrl(item.link_url);
       const label = text(item.link_label);
-      return image && href && label ? [{ image, href, label, ...dimensions }] : [];
+      const tone = logoRow && (item.logo_tone === "light" || item.logo_tone === "dark") ? item.logo_tone : undefined;
+      return image && href && label ? [{ image, href, label, tone, ...dimensions }] : [];
     })
   : [];
 const HeadingTag = isPrimary ? "h1" : "h2";
 ---
 
 {items.length > 0 && (
-  <section class="image-link-grid" aria-label={heading || "Featured links"}>
+  <section class:list={["image-link-grid", logoRow && "image-link-grid--logo-row"]} aria-label={heading || "Featured links"}>
     {heading && <HeadingTag class="image-link-grid__heading">{heading}</HeadingTag>}
     <div class="image-link-grid__items" style={`--image-link-columns: ${columns}`}>
       {items.map((item) => (
         <a class:list={["image-link-grid__item", imageFit === "contain" && "image-link-grid__item--contain"]} href={item.href} aria-label={item.label}>
-          <img src={item.image} alt="" width={item.width} height={item.height} loading="lazy" decoding="async" />
+          <img src={item.image} alt="" width={item.width} height={item.height} loading="lazy" decoding="async" data-logo-tone={item.tone} />
         </a>
       ))}
     </div>
@@ -89,6 +92,40 @@ const HeadingTag = isPrimary ? "h1" : "h2";
   .image-link-grid__item:hover img {
     transform: scale(1.025);
   }
+
+  .image-link-grid--logo-row {
+    padding-block: 2rem;
+    background: var(--theme-color-surface);
+    color: var(--theme-color-foreground);
+    text-align: center;
+  }
+
+  .image-link-grid--logo-row .image-link-grid__heading { font-size: 1.35rem; }
+  .image-link-grid--logo-row .image-link-grid__items {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.75rem 1.25rem;
+  }
+
+  .image-link-grid--logo-row .image-link-grid__item {
+    display: grid;
+    place-items: center;
+    inline-size: min(100%, 9rem);
+    padding: 0.5rem;
+    border: 0;
+    background: transparent;
+  }
+
+  .image-link-grid--logo-row img {
+    inline-size: 100%;
+    block-size: 4rem;
+    aspect-ratio: auto;
+    object-fit: contain;
+  }
+
+  .image-link-grid--logo-row img[data-logo-tone="dark"] { filter: brightness(0); }
+  .image-link-grid--logo-row img[data-logo-tone="light"] { filter: brightness(0) invert(1); }
 
   @media (max-width: 760px) {
     .image-link-grid__items {
