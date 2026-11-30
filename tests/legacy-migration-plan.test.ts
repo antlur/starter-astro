@@ -41,7 +41,7 @@ test("builds editable block mappings with raw media IDs and known legacy default
       block("form-with-anchor", "form", {
         title: "Contact", subtitle: "Get in touch", form_id: "form-1", html_id: "contact-form",
       }),
-      block("form-without-anchor", "contactForm", { form_id: "form-2" }),
+      block("form-without-anchor", "contactForm", { form_id: "form-2", stretched: false }),
     ]),
   ]);
 
@@ -79,10 +79,46 @@ test("builds editable block mappings with raw media IDs and known legacy default
   });
   assert.equal(mapped(result.plan!, "form-without-anchor").data.form_id, "form-2");
   assert.equal(Object.hasOwn(mapped(result.plan!, "form-without-anchor").data, "html_id"), false);
+  assert.equal(Object.hasOwn(mapped(result.plan!, "form-without-anchor").data, "stretched"), false);
 
   const cli = runPlanCli([page("cli-home", "/", [block("hero", "hero", { content: "CLI" })])]);
   assert.equal(cli.status, 0, cli.stderr);
   assert.equal(JSON.parse(cli.stdout).pages[0].blocks[0].registryIdentity, "starter-astro:hero@1");
+});
+
+test("preserves shared selected menus as editable references in their original page order", () => {
+  const menuId = "12345678-90AB-4abc-acbd-123456789012";
+  const result = buildLegacyMigrationPlan([
+    page("home", "/", [
+      block("hero", "hero", { content: "Welcome" }),
+      block("home-menu", "menu", { menu_id: menuId }),
+    ]),
+    page("menus", "/menu", [block("page-menu", "menu", { menu_id: menuId })]),
+  ]);
+  assert.deepEqual(result.report.issues, []);
+  assert.deepEqual(result.plan?.pages.map(({ pathname, blocks }) => [pathname, blocks.map(({ id }) => id)]), [
+    ["/", ["hero", "home-menu"]], ["/menu", ["page-menu"]],
+  ]);
+  for (const id of ["home-menu", "page-menu"]) {
+    assert.deepEqual(mapped(result.plan!, id), {
+      id, type: "menu", registryIdentity: "starter-astro:menu@1", data: { menu_id: menuId },
+    });
+  }
+});
+
+test("rejects missing, malformed, or rendered menu selections without leaking source values", () => {
+  for (const menuId of [undefined, "", " menu-1 ", "../private-selection", 42, ["menu-1", "menu-2"], { id: "menu-1" }]) {
+    const result = rejected([page("menu", "/menu", [block("old-menu", "menu", { menu_id: menuId })])]);
+    assert.deepEqual(result.report.issues, [{
+      code: "invalid-value", pathname: "/menu", blockId: "old-menu", blockType: "menu", field: "menu_id",
+    }]);
+    assert.doesNotMatch(JSON.stringify(result), /private-selection|menu-1|menu-2/);
+  }
+  const rendered = rejected([page("menu", "/menu", [block("old-menu", "menu", {
+    menu_id: "menu-1", menu: { id: "menu-2", title: "Unrelated menu" },
+  })])]);
+  assert.ok(rendered.report.issues.some(({ field }) => field === "menu"));
+  assert.doesNotMatch(JSON.stringify(rendered), /Unrelated menu|menu-1|menu-2/);
 });
 
 test("reports structural mapping gaps before conversion and redacts source values", () => {
@@ -116,6 +152,13 @@ test("reports structural mapping gaps before conversion and redacts source value
 });
 
 test("rejects duplicate block IDs and paths, unsafe or duplicate anchors, and unknown tunes", () => {
+  const stretchedForm = rejected([page("contact", "/contact", [
+    block("form", "contactForm", { form_id: "form-1", stretched: true }),
+  ])]);
+  assert.deepEqual(stretchedForm.report.issues, [{
+    code: "unsupported-configuration", pathname: "/contact", blockId: "form", blockType: "contactForm", field: "stretched",
+  }]);
+
   assert.throws(() => buildLegacyMigrationPlan([page("home", "/", [
     block("duplicate", "textEditor", { content: "One" }),
     block("duplicate", "textEditor", { content: "Two" }),
