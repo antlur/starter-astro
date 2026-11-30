@@ -82,6 +82,12 @@ const topbarCta = site.homeCta && navigation.some((item) => item.style === "butt
 const mobileAction = primaryAction
   ? { text: primaryAction.text, url: primaryAction.url, newWindow: primaryAction.newWindow }
   : site.homeCta ? { ...site.homeCta, newWindow: false } : null;
+const pairedMobileActions = import.meta.env.SITE_MOBILE_ACTION_LAYOUT === "paired"
+  ? navigation.filter(({ style }) => style === "button" || style === "outline")
+    .filter(({ url }, index, items) => items.findIndex((item) => item.url === url) === index)
+    .slice(0, 2)
+  : [];
+const showPairedMobileActions = pairedMobileActions.length === 2;
 const showTopbar = Boolean(contactLocation?.phone || contactLocation?.addressLines.length || contactLocation?.mapUrl || directoryLink || topbarCta);
 const headerLogoSize = site.logo && import.meta.env.SITE_HEADER_LOGO_SIZE === "prominent" ? "prominent" : "standard";
 const footerLogoTreatment = import.meta.env.SITE_FOOTER_LOGO_TREATMENT === "invert" ? "invert" : undefined;
@@ -161,7 +167,9 @@ const homepageRestaurant = homepageLocation && locationStructuredData(homepageLo
     {homepageRestaurant && <JsonLd value={homepageRestaurant} />}
     {measurementId && <GoogleAnalytics measurementId={measurementId} locations={locations.filter(isPublicLocation)} />}
   </head>
-  <body class:list={["bg-background", "text-foreground", "font-body", mobileAction && "has-mobile-action"]}>
+  <body class:list={["bg-background", "text-foreground", "font-body",
+    showPairedMobileActions ? "has-paired-mobile-actions" : mobileAction && "has-mobile-action",
+  ]}>
     <a class="skip-link" href="#main-content">Skip to content</a>
     <SiteAlerts alerts={visibleAlerts} siteDomain={site.domain} routePaths={routePaths} />
     <header class="site-header-shell" data-ga-location="header">
@@ -246,7 +254,13 @@ const homepageRestaurant = homepageLocation && locationStructuredData(homepageLo
           <small>© {new Date().getFullYear()} {site.name}</small>
         </div>
       </div>
-      {mobileAction && (
+      {showPairedMobileActions ? (
+        <nav class="site-mobile-actions" aria-label="Quick actions" data-ga-location="mobile_action">
+          {pairedMobileActions.map(({ text, url, newWindow }) => (
+            <a href={url} target={newWindow ? "_blank" : undefined} rel={newWindow ? "noopener noreferrer" : undefined}>{text}</a>
+          ))}
+        </nav>
+      ) : mobileAction && (
         <a
           class="site-mobile-action"
           data-ga-location="mobile_action"
