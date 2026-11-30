@@ -120,3 +120,61 @@ test("the form-plan CLI emits no staged payload when submit names are ambiguous"
   assert.match(result.stderr, /duplicate-submit-name/);
   assert.doesNotMatch(result.stderr, /resume_upload|production\.example\.test|Private form title/);
 });
+
+const jsonInput = () => ({
+  formId: "holiday-fixture",
+  submissionFormat: "json",
+  definition: {
+    id: "holiday-fixture",
+    fields: [
+      { id: "phone", label: "Phone", type: "phone", required: false },
+      { id: "option", label: "Pickup", type: "dropdown", required: true, options: ["Warm", "Chilled"] },
+    ],
+  },
+  legacyFields: [
+    {
+      fieldId: "option", name: "Pickup option. Yes or no?", type: "select", required: false,
+      options: [{ label: "Warm", value: "Warm" }, { label: "Chilled", value: "Chilled" }],
+    },
+    { fieldId: "phone", name: "Phone #", type: "tel", required: true },
+  ],
+});
+
+test("legacy JSON plans preserve exact names and single-select choices with explicit pairing", () => {
+  const { plan, report } = buildLegacyFormPlan(jsonInput());
+  assert.deepEqual(report.issues, []);
+  assert.equal(plan?.submissionFormat, "json");
+  assert.equal(plan?.enctype, "application/json");
+  assert.deepEqual(plan?.fields, [
+    { id: "option", name: "Pickup option. Yes or no?", label: "Pickup", type: "dropdown", required: false, order: 0, options: ["Warm", "Chilled"] },
+    { id: "phone", name: "Phone #", label: "Phone", type: "phone", required: true, order: 1 },
+  ]);
+  assert.equal(plan?.cutoverVerified, false);
+});
+
+test("legacy JSON plans reject ambiguous names, custom choice contracts, and uploads", () => {
+  for (const name of ["action", "constructor", "g-recaptcha-response", "Phone []", " A space ", "Phone\nHelp"]) {
+    const input = jsonInput();
+    input.legacyFields[1].name = name;
+    const { plan, report } = buildLegacyFormPlan(input);
+    assert.equal(plan, null);
+    assert.ok(report.issues.some(({ code }) => code === "invalid-submit-name"));
+  }
+  const duplicate = jsonInput();
+  duplicate.legacyFields[1].name = duplicate.legacyFields[0].name;
+  assert.ok(buildLegacyFormPlan(duplicate).report.issues.some(({ code }) => code === "duplicate-submit-name"));
+  for (const options of [
+    [{ label: "Private selection", value: "mismatch" }], [{ label: "", value: "" }],
+    [{ label: "Chilled", value: "Chilled" }, { label: "Warm", value: "Warm" }],
+    [{ label: "Warm", value: "Warm", disabled: true }],
+  ]) {
+    const input = jsonInput();
+    input.legacyFields[0].options = options;
+    const { plan, report } = buildLegacyFormPlan(input);
+    assert.equal(plan, null);
+    assert.ok(report.issues.some(({ code }) => ["unsupported-select-options", "select-options-mismatch"].includes(code)));
+    assert.doesNotMatch(JSON.stringify(report), /Private selection|"mismatch"|Chilled/);
+  }
+  assert.equal(buildLegacyFormPlan({ ...validInput(), submissionFormat: "json" }).plan, null);
+  assert.throws(() => buildLegacyFormPlan({ ...jsonInput(), submissionFormat: "unknown" }), /Unsupported legacy form submission format/);
+});
