@@ -1,6 +1,6 @@
 import { assertContactFormAnchors } from "../page-fragments";
 import { loadBlockManifests } from "./block-manifests";
-import { legacyBlockContract, mapLegacyEditorialFields, mapLegacyHomeFeature } from "./legacy-page-preview";
+import { legacyBlockContract, legacyVideoHeroFields, mapLegacyEditorialFields, mapLegacyHomeFeature } from "./legacy-page-preview";
 import { inspectEditableLegacyPages, type MappingIssue } from "./legacy-preflight";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -14,7 +14,7 @@ const isMediaId = (value: unknown): value is number | string =>
     : typeof value === "string" && /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value));
 
 const convertibleTypes: ReadonlySet<string> = new Set([
-  "hero", "textEditor", "imageGrid", "gallery", "form", "contactForm", "menu", "press", "html",
+  "hero", "hero-video", "textEditor", "imageGrid", "gallery", "form", "contactForm", "menu", "press", "html",
   "simpleMenuItem", "nonnopinos:simple_menu_item", "nonnopinos:home_feature",
 ]);
 const textFields = [
@@ -80,16 +80,23 @@ export function buildLegacyMigrationPlan(source: unknown) {
       }
       if (report.issues.length !== issueCount) return [];
 
-      const imagesFor = (field: string) => {
+      const mediaIdsFor = (field: string) => {
         const value = data[field];
         if (value == null || value === "") return [];
         const ids = Array.isArray(value) ? value : [value];
         if (!ids.every(isMediaId)) addIssue("invalid-value", field);
         return ids;
       };
+      const editorialFields = () => {
+        if (type !== "hero-video") return mapLegacyEditorialFields(type, data, mediaIdsFor, "Legacy block");
+        const [video] = mediaIdsFor("media");
+        const [poster] = mediaIdsFor("poster");
+        if (video === undefined) addIssue("invalid-value", "media");
+        return legacyVideoHeroFields(video, poster ?? null);
+      };
       const mapped = type === "nonnopinos:home_feature"
-        ? mapLegacyHomeFeature(block.id, data, (field) => imagesFor(field)[0] ?? null)
-        : [{ id: block.id, type: contract.target, fields: mapLegacyEditorialFields(type, data, imagesFor, "Legacy block") }];
+        ? mapLegacyHomeFeature(block.id, data, (field) => mediaIdsFor(field)[0] ?? null)
+        : [{ id: block.id, type: contract.target, fields: editorialFields() }];
       if (type === "nonnopinos:home_feature") {
         for (const slot of [1, 2]) {
           const title = data[`box_${slot}_text`];
