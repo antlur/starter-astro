@@ -386,6 +386,107 @@ test("API builds render nested navigation and publish saved redirects", async ()
   }
 });
 
+test("Headless API builds preserve legacy plural menu landings, detail links, and aliases", async () => {
+  const outDir = await mkdtemp(path.join(os.tmpdir(), "starter-plural-menus-"));
+  const originalFetch = globalThis.fetch;
+  const env = {
+    NODE_ENV: "production",
+    BACKSTAGE_SOURCE: "api",
+    BACKSTAGE_PAGE_MODE: "headless",
+    BACKSTAGE_FORM_SUBMISSIONS_ENABLED: "false",
+    BACKSTAGE_API_KEY: "test-api-key",
+    BACKSTAGE_ACCOUNT_ID: "test-account-id",
+    BACKSTAGE_API_URL: "https://plural-menus-backstage.test/api",
+    SITE_URL: "https://restaurant.example.test",
+    SITE_INDEXABLE: "false",
+  };
+  const previousEnv = new Map(Object.keys(env).map((key) => [key, process.env[key]]));
+  Object.assign(process.env, env);
+
+  const dinnerPdf = "https://cdn.example.test/dinner.pdf";
+  const dinnerSummary = { id: "dinner-id", slug: "dinner", title: "Dinner", published_at: "2026-01-01", pdf_url: dinnerPdf };
+  const brunchSummary = { id: "brunch-id", slug: "brunch", title: "Brunch", published_at: "2026-01-01" };
+  const draftSummary = { id: "draft-id", slug: "draft", title: "Unpublished menu", published_at: null };
+  const dinner = { ...dinnerSummary, categories: [{ title: "Tavern pies", items: [{ title: "House tavern pie" }] }] };
+  const brunch = { ...brunchSummary, categories: [{ title: "Weekend brunch", items: [{ title: "French toast" }] }] };
+  const home = { id: "home", title: "Home", slug: "home", pathname: "/", is_home: true, blocks: [] };
+  const location = {
+    id: "location-id", name: "Tavern", slug: "tavern", status: "open", menus: [dinnerSummary, brunchSummary],
+  };
+  const resolutions = new Map<string, unknown>([
+    ["/", { type: "page", data: home, meta: { id: "home", type: "page", path: "/" } }],
+    ["/location", { type: "location", data: location, meta: { id: location.id, type: "location", path: "/location" } }],
+    ["/menus", {
+      type: "menu", data: [brunchSummary, draftSummary, dinnerSummary],
+      meta: { id: dinner.id, type: "menu", path: "/menus" },
+    }],
+    ["/menus/dinner", { type: "menu", data: dinner, meta: { id: dinner.id, type: "menu", path: "/menus/dinner", location } }],
+    ["/menus/brunch", { type: "menu", data: brunch, meta: { id: brunch.id, type: "menu", path: "/menus/brunch" } }],
+  ]);
+  const navigation = {
+    id: "navigation-1", name: "Main",
+    items: [{ id: "menus", parent_id: null, text: "Menus", url: "/menus", type: "link", style: "link", children: [] }],
+  };
+  const responses: Record<string, unknown> = {
+    "/websites": { data: [{ id: "website-1", app_name: "Tavern Fixture", header_navigation_id: navigation.id }] },
+    "/websites/website-1/routes": [...resolutions.keys(), "/menus/brunch"],
+    "/pages": { data: [home] },
+    "/navigations": { data: [navigation] },
+    "/navigations/navigation-1": { data: navigation },
+    "/locations": { data: [location] },
+    "/alerts": { data: [] },
+    "/modules": { data: [] },
+    "/redirects": { data: [{ account_id: env.BACKSTAGE_ACCOUNT_ID, source_url: "/menu", target_url: "/menus/", status_code: 301 }] },
+  };
+  const menuReads: string[] = [];
+  globalThis.fetch = (async (input: RequestInfo | URL, options: RequestInit = {}) => {
+    assert.equal(options.method ?? "GET", "GET");
+    const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
+    assert.equal(url.hostname, "plural-menus-backstage.test");
+    const key = url.pathname.replace(/^\/api/, "");
+    if (key === "/routes/resolve") {
+      const resolvedPath = (url.searchParams.get("path") ?? "").replace(/\/$/, "") || "/";
+      assert.ok(resolutions.has(resolvedPath), `Unexpected resolved path: ${resolvedPath}`);
+      return Response.json(resolutions.get(resolvedPath));
+    }
+    if (key === "/menus") {
+      const id = url.searchParams.get("filter[id]");
+      assert.equal(id, dinner.id);
+      assert.equal(url.searchParams.get("include"), "categories.items");
+      menuReads.push(id);
+      return Response.json({ data: [dinner] });
+    }
+    assert.ok(Object.hasOwn(responses, key), `Unexpected mocked Backstage request: ${key}`);
+    return Response.json(responses[key]);
+  }) as typeof fetch;
+
+  try {
+    await build({ root, outDir, logLevel: "silent" });
+    const htmlAt = (pathname: string) => readFile(path.join(outDir, pathname, "index.html"), "utf8");
+    const linksIn = (html: string) => footerElements(parseDocument(html), "a").map((link) => link.attribs?.href);
+    const landing = await htmlAt("menus");
+    assert.match(landing, /<h1\b[^>]*>Dinner<\/h1>/);
+    assert.match(landing, /<meta name="robots" content="noindex,nofollow"/);
+    assert.match(landing, /House tavern pie/);
+    const landingLinks = linksIn(landing);
+    assert.ok(landingLinks.includes(dinnerPdf));
+    assert.ok(landingLinks.includes("/menus/brunch/"), `Expected a Brunch menu link in: ${landingLinks.join(", ")}`);
+    assert.doesNotMatch(landing, /Unpublished menu/);
+    assert.match(await htmlAt("menus/dinner"), /House tavern pie/);
+    assert.match(await htmlAt("menus/brunch"), /French toast/);
+    const homeLinks = linksIn(await htmlAt(""));
+    assert.ok(homeLinks.some((href) => href === "/menus/" || href === "/menus"), `Expected the Menus navigation link in: ${homeLinks.join(", ")}`);
+    assert.deepEqual((await readdir(path.join(outDir, "menus"))).sort(), ["brunch", "dinner", "index.html"]);
+    await assert.rejects(htmlAt("menu"), { code: "ENOENT" });
+    assert.equal(await readFile(path.join(outDir, "_redirects"), "utf8"), "/menu /menus/ 301\n");
+    assert.deepEqual(menuReads, [dinner.id]);
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const [key, value] of previousEnv) restoreEnv(key, value);
+    await rm(outDir, { recursive: true, force: true });
+  }
+});
+
 test("Headless API static build renders only the synthetic legacy form rehearsal contract", async () => {
   const outputDirectory = await mkdtemp(path.join(os.tmpdir(), "starter-legacy-form-rehearsal-"));
   const env = {

@@ -157,6 +157,10 @@ const heuristicModuleCandidatePaths = (content: SiteContent): string[] => {
     if (cmsPagePaths.has(path) && (moduleSlugSet.has(lastSegment) || (routePathCounts.get(path) ?? 0) > 1)) {
       candidates.add(path);
     }
+    // A single-location Backstage graph can list a plural detail for both the account and location.
+    if (routePathSet.has("/menus/") && /^\/menus\/[^/]+\/$/.test(path) && (routePathCounts.get(path) ?? 0) > 1) {
+      candidates.add(path);
+    }
   }
 
   for (const item of menuNavigationItems) {
