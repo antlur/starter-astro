@@ -13,6 +13,7 @@ const eyebrow = text(block.fields.eyebrow);
 const heading = text(block.fields.heading);
 const columns = ["2", "3", "4"].includes(text(block.fields.columns)) ? text(block.fields.columns) : "3";
 const imageFit = text(block.fields.image_fit) === "contain" ? "contain" : "cover";
+const lightbox = block.fields.photo_view === "lightbox";
 const images = Array.isArray(block.fields.images)
   ? block.fields.images.flatMap((value) => {
       if (typeof value !== "object" || value === null || Array.isArray(value)) return [];
@@ -26,7 +27,7 @@ const HeadingTag = isPrimary ? "h1" : "h2";
 ---
 
 {images.length > 0 && (
-  <section class="image-gallery" aria-label={heading || "Image gallery"}>
+  <section class="image-gallery" aria-label={heading || "Image gallery"} data-gallery-lightbox={lightbox ? "" : undefined}>
     {(eyebrow || heading) && (
       <header class="image-gallery__header">
         {eyebrow && <p class="image-gallery__eyebrow">{eyebrow}</p>}
@@ -34,15 +35,100 @@ const HeadingTag = isPrimary ? "h1" : "h2";
       </header>
     )}
     <div class:list={["image-gallery__grid", imageFit === "contain" && "image-gallery__grid--contain"]} style={`--gallery-columns: ${columns}`}>
-      {images.map((item) => (
+      {images.map((item, index) => (
         <figure>
-          <img src={item.src} alt={item.alt} width={item.width ?? 1200} height={item.height ?? 900} loading="lazy" decoding="async" />
+          {lightbox ? (
+            <a class="image-gallery__photo" href={item.src} data-gallery-photo aria-label={`View photo ${index + 1}${item.alt ? `: ${item.alt}` : ""}`}>
+              <img class="image-gallery__thumbnail" src={item.src} alt={item.alt} width={item.width ?? 1200} height={item.height ?? 900} loading="lazy" decoding="async" />
+            </a>
+          ) : (
+            <img class="image-gallery__thumbnail" src={item.src} alt={item.alt} width={item.width ?? 1200} height={item.height ?? 900} loading="lazy" decoding="async" />
+          )}
           {item.caption && <figcaption>{item.caption}</figcaption>}
         </figure>
       ))}
     </div>
+    {lightbox && (
+      <dialog class="image-gallery__viewer" aria-label={heading ? `${heading} photo viewer` : "Photo viewer"}>
+        <div class="image-gallery__toolbar">
+          <span role="status" data-gallery-position></span>
+          <form method="dialog">
+            <button type="submit" aria-label="Close photo viewer" title="Close photo viewer" autofocus><span aria-hidden="true">&times;</span></button>
+          </form>
+        </div>
+        <div class="image-gallery__stage">
+          <img data-gallery-image alt="" />
+        </div>
+        <div class="image-gallery__footer">
+          {images.length > 1 && (
+            <div class="image-gallery__steps" role="group" aria-label="Browse photos">
+              <button type="button" data-gallery-step="-1" aria-label="Previous photo" title="Previous photo"><span aria-hidden="true">&larr;</span></button>
+              <button type="button" data-gallery-step="1" aria-label="Next photo" title="Next photo"><span aria-hidden="true">&rarr;</span></button>
+            </div>
+          )}
+          <p data-gallery-caption hidden></p>
+          <a data-gallery-original target="_blank" rel="noopener noreferrer">Open original<span class="sr-only"> (opens in a new tab)</span></a>
+        </div>
+      </dialog>
+    )}
   </section>
 )}
+
+<script>
+  document.querySelectorAll("[data-gallery-lightbox]").forEach((gallery) => {
+    const photos = Array.from(gallery.querySelectorAll<HTMLAnchorElement>("[data-gallery-photo]"));
+    const dialog = gallery.querySelector("dialog");
+    const image = dialog?.querySelector<HTMLImageElement>("[data-gallery-image]");
+    const original = dialog?.querySelector<HTMLAnchorElement>("[data-gallery-original]");
+    const caption = dialog?.querySelector<HTMLElement>("[data-gallery-caption]");
+    const position = dialog?.querySelector("[data-gallery-position]");
+    if (!dialog || typeof dialog.showModal !== "function" || !image || !original || !caption || !position) return;
+
+    let current = 0;
+    let opener: HTMLAnchorElement | undefined;
+    const showPhoto = (index: number) => {
+      current = (index + photos.length) % photos.length;
+      const photo = photos[current];
+      image.alt = photo.querySelector("img")?.alt ?? "";
+      image.src = original.href = photo.href;
+      caption.textContent = photo.parentElement?.querySelector("figcaption")?.textContent?.trim() ?? "";
+      caption.hidden = caption.textContent === "";
+      position.textContent = `Photo ${current + 1} of ${photos.length}`;
+    };
+
+    photos.forEach((photo, index) => {
+      photo.setAttribute("aria-haspopup", "dialog");
+      photo.addEventListener("click", (event) => {
+        if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        opener = photo;
+        showPhoto(index);
+        dialog.showModal();
+      });
+    });
+
+    dialog.querySelectorAll<HTMLButtonElement>("[data-gallery-step]").forEach((button) => {
+      button.addEventListener("click", () => showPhoto(current + Number(button.dataset.galleryStep)));
+    });
+    dialog.addEventListener("keydown", (event) => {
+      if (event.key === "Tab") {
+        const first = dialog.querySelector("button");
+        if (first && document.activeElement === (event.shiftKey ? first : original)) {
+          event.preventDefault();
+          (event.shiftKey ? original : first).focus();
+        }
+        return;
+      }
+      if (photos.length < 2 || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return;
+      event.preventDefault();
+      showPhoto(current + (event.key === "ArrowLeft" ? -1 : 1));
+    });
+    dialog.addEventListener("click", (event) => {
+      if (event.target === dialog) dialog.close();
+    });
+    dialog.addEventListener("close", () => opener?.focus({ preventScroll: true }));
+  });
+</script>
 
 <style>
   .image-gallery {
@@ -84,7 +170,7 @@ const HeadingTag = isPrimary ? "h1" : "h2";
     background: #e2e6e2;
   }
 
-  img {
+  .image-gallery__thumbnail {
     display: block;
     width: 100%;
     aspect-ratio: 4 / 3;
@@ -92,7 +178,7 @@ const HeadingTag = isPrimary ? "h1" : "h2";
     transition: transform 220ms ease;
   }
 
-  .image-gallery__grid:not(.image-gallery__grid--contain) figure:hover img {
+  .image-gallery__grid:not(.image-gallery__grid--contain) figure:hover .image-gallery__thumbnail {
     transform: scale(1.025);
   }
 
@@ -101,7 +187,7 @@ const HeadingTag = isPrimary ? "h1" : "h2";
     background: var(--color-surface);
   }
 
-  .image-gallery__grid--contain img {
+  .image-gallery__grid--contain .image-gallery__thumbnail {
     aspect-ratio: auto;
     object-fit: contain;
   }
@@ -111,6 +197,98 @@ const HeadingTag = isPrimary ? "h1" : "h2";
     color: var(--color-muted);
     font-size: 0.84rem;
     line-height: 1.4;
+  }
+
+  .image-gallery__photo {
+    display: block;
+  }
+
+  .image-gallery__photo:focus-visible {
+    position: relative;
+    outline: 3px solid var(--theme-color-action);
+    outline-offset: -4px;
+  }
+
+  .image-gallery__viewer {
+    box-sizing: border-box;
+    width: min(62rem, calc(100% - 1.5rem));
+    max-height: calc(100dvh - 1.5rem);
+    padding: 0;
+    overflow: auto;
+    border: 0;
+    border-radius: 8px;
+    background: var(--theme-color-surface);
+    color: var(--theme-color-foreground);
+  }
+
+  .image-gallery__viewer::backdrop {
+    background: rgb(0 0 0 / 76%);
+  }
+
+  .image-gallery__toolbar,
+  .image-gallery__footer {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    padding: 0.4rem 0.85rem;
+    font-size: 0.875rem;
+  }
+
+  .image-gallery__toolbar {
+    justify-content: space-between;
+  }
+
+  .image-gallery__viewer button {
+    display: inline-grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    padding: 0;
+    border: 1px solid currentColor;
+    border-radius: 4px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 1.25rem;
+    cursor: pointer;
+  }
+
+  .image-gallery__viewer :is(a, button):focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
+
+  .image-gallery__stage {
+    height: min(64svh, 45rem);
+    background: #171817;
+  }
+
+  .image-gallery__stage img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+
+  .image-gallery__footer {
+    min-height: 3.55rem;
+    flex-wrap: wrap;
+  }
+
+  .image-gallery__steps {
+    display: flex;
+    gap: 0.5rem;
+  }
+
+  .image-gallery__footer p {
+    flex: 1 1 12rem;
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .image-gallery__footer a {
+    margin-inline-start: auto;
+    text-underline-offset: 0.2em;
   }
 
   @media (max-width: 760px) {
@@ -123,6 +301,17 @@ const HeadingTag = isPrimary ? "h1" : "h2";
     }
   }
 
+  @media (max-width: 540px) {
+    .image-gallery__stage {
+      height: min(55svh, 98vw);
+    }
+
+    .image-gallery__footer p {
+      flex-basis: 100%;
+      order: 1;
+    }
+  }
+
   @media (max-width: 440px) {
     .image-gallery__grid {
       grid-template-columns: minmax(0, 1fr);
@@ -130,7 +319,7 @@ const HeadingTag = isPrimary ? "h1" : "h2";
   }
 
   @media (prefers-reduced-motion: reduce) {
-    img {
+    .image-gallery__thumbnail {
       transition: none;
     }
   }

@@ -198,6 +198,48 @@ test("media with text and image gallery cover reusable editorial layouts", () =>
   assert.deepEqual(images.fields?.map((field) => field.slug), ["image", "imageAlt", "caption"]);
   assert.deepEqual(imageGalleryManifest.schema.fields.find((field) => field.slug === "columns")?.options?.map((option) => option.value), ["2", "3", "4"]);
   assert.deepEqual(imageGalleryManifest.schema.fields.find((field) => field.slug === "image_fit")?.options?.map((option) => option.value), ["cover", "contain"]);
+  const photoView = imageGalleryManifest.schema.fields.find((field) => field.slug === "photo_view");
+  assert.ok(photoView);
+  assert.equal(photoView.type, "select");
+  assert.equal(photoView.required ?? false, false);
+  assert.deepEqual(photoView.options?.map(({ value }) => value), ["static", "lightbox"]);
+});
+
+test("keeps older synced gallery schemas usable until photo viewing is selected", () => {
+  const previousDefinition = {
+    slug: imageGalleryManifest.slug,
+    registry_identity: imageGalleryManifest.registry_identity,
+    schema: {
+      fields: structuredClone(imageGalleryManifest.schema.fields.filter(({ slug }) => slug !== "photo_view")),
+    },
+  };
+  const currentDefinition = {
+    slug: imageGalleryManifest.slug,
+    registry_identity: imageGalleryManifest.registry_identity,
+    schema: { fields: structuredClone(imageGalleryManifest.schema.fields) },
+  };
+  const pageWith = (photoView?: unknown) => normalizePage({
+    id: "gallery-page",
+    title: "Gallery",
+    slug: "gallery",
+    pathname: "/gallery",
+    blocks: [{
+      id: "gallery",
+      type: "image-gallery",
+      fields: {
+        heading: "Photos",
+        images: [{ image: "/favicon.svg", imageAlt: "Cafe mark", caption: "" }],
+        ...(photoView === undefined ? {} : { photo_view: photoView }),
+      },
+    }],
+  });
+  const check = (page: ReturnType<typeof pageWith>, definition: typeof previousDefinition) =>
+    assertPageBlockDefinitions([page], true, [definition]);
+
+  assert.doesNotThrow(() => check(pageWith(), previousDefinition));
+  assert.doesNotThrow(() => check(pageWith(""), previousDefinition));
+  assert.throws(() => check(pageWith("lightbox"), previousDefinition), /missing fields from its local manifest: photo_view/);
+  assert.doesNotThrow(() => check(pageWith("lightbox"), currentDefinition));
 });
 
 test("Locations exposes presentation fields but no duplicated branch data", () => {

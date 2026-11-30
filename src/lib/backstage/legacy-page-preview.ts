@@ -121,6 +121,7 @@ export const mapLegacyEditorialFields = (
         heading: text(data.title),
         columns,
         image_fit: type === "imageGrid" ? "contain" : "cover",
+        ...(type === "gallery" ? { photo_view: "lightbox" } : {}),
         images: imagesFor("media_ids").map((image) => ({ image, imageAlt: mediaAltText(image), caption: "" })),
       };
     }

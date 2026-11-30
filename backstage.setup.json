@@ -489,6 +489,23 @@
               }
             ],
             "order": 4
+          },
+          {
+            "name": "Photo viewing",
+            "slug": "photo_view",
+            "type": "select",
+            "placeholder": "Static grid (default)",
+            "options": [
+              {
+                "label": "Static grid",
+                "value": "static"
+              },
+              {
+                "label": "Open photos in a viewer",
+                "value": "lightbox"
+              }
+            ],
+            "order": 5
           }
         ]
       }

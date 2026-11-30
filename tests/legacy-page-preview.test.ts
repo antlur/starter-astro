@@ -196,7 +196,7 @@ test("converts a Garden-style home, menu, gallery, and contact without copying m
     assert.equal(block.menu, menu);
   }
   assert.deepEqual(pages[2].blocks[0].fields, {
-    heading: "Restaurant gallery", columns: "3", image_fit: "cover",
+    heading: "Restaurant gallery", columns: "3", image_fit: "cover", photo_view: "lightbox",
     images: [
       { image: second, imageAlt: "Patio", caption: "" },
       { image: first, imageAlt: "Dining room", caption: "" },
@@ -213,6 +213,7 @@ test("keeps a Circle-style promotional grid uncropped and retains its column cou
     heading: "", columns: "2", image_fit: "contain",
     images: [{ image: { url: "/special.png", alt: "Weekly specials" }, imageAlt: "Weekly specials", caption: "" }],
   });
+  assert.equal(Object.hasOwn(pages[0].blocks[0].fields, "photo_view"), false);
 });
 
 test("keeps existing nightly specials in page order without adding a currency or requiring a menu", () => {

@@ -64,11 +64,13 @@ test("builds editable block mappings with raw media IDs and known legacy default
   assert.equal(gallery.data.heading, "Gallery");
   assert.equal(gallery.data.columns, "4");
   assert.equal(gallery.data.image_fit, "cover");
+  assert.equal(gallery.data.photo_view, "lightbox");
   assert.deepEqual((gallery.data.images as Array<{ image: unknown }>).map(({ image }) => image), [201, "202"]);
 
   const imageGrid = mapped(result.plan!, "image-grid");
   assert.equal(imageGrid.data.columns, "3");
   assert.equal(imageGrid.data.image_fit, "contain");
+  assert.equal(Object.hasOwn(imageGrid.data, "photo_view"), false);
   assert.deepEqual((imageGrid.data.images as Array<{ image: unknown }>).map(({ image }) => image), [301]);
 
   assert.deepEqual(mapped(result.plan!, "text").data, { body: "<p>Details</p>" });
