@@ -74,7 +74,7 @@ export const inspectEditableLegacyPages = (value: unknown) => {
       }
 
       const configurationIssues = Object.entries(contract.validateFields ?? {})
-        .flatMap(([field, accepts]) => accepts(data[field]) ? [] : [field]);
+        .flatMap(([field, accepts]) => accepts(data[field], data) ? [] : [field]);
       if (contract.requiredEnabled && !isLegacyEnabled(data[contract.requiredEnabled])) {
         configurationIssues.push(contract.requiredEnabled);
       }

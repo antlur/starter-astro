@@ -44,7 +44,7 @@ interface LegacyBlockContract {
   fields: readonly string[];
   singleMedia?: readonly string[];
   requiredEnabled?: string;
-  validateFields?: Readonly<Record<string, (value: unknown) => boolean>>;
+  validateFields?: Readonly<Record<string, (value: unknown, data: RecordValue) => boolean>>;
 }
 
 const galleryContract = { target: "image-gallery", fields: ["title", "max_columns", "media_ids"] };
@@ -64,7 +64,9 @@ const legacyBlockContracts: Readonly<Record<string, LegacyBlockContract>> = {
     target: "hero",
     fields: ["content", "bg_media_id", "logo_media_id", "full_width", "stretched"],
     singleMedia: ["logo_media_id"],
-    validateFields: unstretched,
+    validateFields: {
+      stretched: (value, data) => unstretched.stretched(value) || (value === true && isLegacyEnabled(data.full_width)),
+    },
   },
   "hero-video": { target: "video-hero", fields: ["media", "poster"], singleMedia: ["media", "poster"] },
   textEditor: { target: "rich-text", fields: ["content"] },
@@ -122,6 +124,12 @@ export const mapLegacyEditorialFields = (
       };
     case "textEditor":
       return { body: text(data.content) };
+    case "simpleMenuItem":
+    case "nonnopinos:simple_menu_item": {
+      const title = text(data.title);
+      if (!title.trim()) throw new Error(`${describeBlock} has no dish title.`);
+      return { title, description: text(data.description), price: text(data.price) };
+    }
     case "press":
       return { heading: text(data.title) };
     case "html": {
@@ -161,6 +169,36 @@ export const mapLegacyEditorialFields = (
     }
   }
 };
+
+export function mapLegacyHomeFeature(
+  id: string,
+  data: RecordValue,
+  imageFor: (field: string) => unknown,
+): LegacyPreviewBlock[] {
+  const cards = [1, 2].flatMap((slot) => {
+    const title = text(data[`box_${slot}_text`]).trim();
+    const image = imageFor(`box_${slot}_image`);
+    return title || image ? [{
+      title,
+      image,
+      imageAlt: mediaAltText(image),
+      link_label: title,
+      link_url: safeSiteLinkUrl(data[`box_${slot}_url`]) ?? "",
+    }] : [];
+  });
+  const result: LegacyPreviewBlock[] = [{
+    id,
+    type: legacyBlockContracts["nonnopinos:home_feature"].target,
+    fields: { eyebrow: "Dig In", heading: text(data.title), intro: escapeText(text(data.subtitle)), cards },
+  }];
+  const image = imageFor("box_3_image");
+  if (image) result.push({
+    id: `${id}:photo`,
+    type: "image",
+    fields: { image, imageAlt: mediaAltText(image), caption: text(data.box_3_text) },
+  });
+  return result;
+}
 
 const mapLegacyBlock = (
   value: unknown,
@@ -246,45 +284,8 @@ const mapLegacyBlock = (
         },
       };
     }
-    case "simpleMenuItem":
-    case "nonnopinos:simple_menu_item": {
-      const title = text(data.title).trim();
-      if (!title) throw new Error(`${describeBlock} has no dish title.`);
-      return { id, type: target, fields: { title, description: text(data.description), price: text(data.price) } };
-    }
-    case "nonnopinos:home_feature": {
-      const cards = [1, 2].flatMap((slot) => {
-        const title = text(data[`box_${slot}_text`]).trim();
-        const image = singleMediaFor(`box_${slot}_image`, safeImageUrl, "a featured image", false);
-        const linkUrl = safeSiteLinkUrl(data[`box_${slot}_url`]);
-        return title || image ? [{
-          title,
-          image,
-          imageAlt: mediaAltText(image) || title,
-          link_label: title,
-          link_url: linkUrl ?? "",
-        }] : [];
-      });
-      const feature: LegacyPreviewBlock = {
-        id,
-        type: target,
-        fields: {
-          eyebrow: "Dig In",
-          heading: text(data.title),
-          intro: escapeText(text(data.subtitle)),
-          cards,
-        },
-      };
-      const image = singleMediaFor("box_3_image", safeImageUrl, "a follow-up image", false);
-      return image ? [
-        feature,
-        {
-          id: `${id}:photo`,
-          type: "image",
-          fields: { image, imageAlt: mediaAltText(image), caption: text(data.box_3_text) },
-        },
-      ] : feature;
-    }
+    case "nonnopinos:home_feature":
+      return mapLegacyHomeFeature(id, data, (field) => singleMediaFor(field, safeImageUrl, "a featured image", false));
     case "media_with_text": {
       const image = imagesFor("media")[0] ?? null;
       return {

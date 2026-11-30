@@ -1,6 +1,6 @@
 import { assertContactFormAnchors } from "../page-fragments";
 import { loadBlockManifests } from "./block-manifests";
-import { legacyBlockContract, mapLegacyEditorialFields } from "./legacy-page-preview";
+import { legacyBlockContract, mapLegacyEditorialFields, mapLegacyHomeFeature } from "./legacy-page-preview";
 import { inspectEditableLegacyPages, type MappingIssue } from "./legacy-preflight";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -15,8 +15,11 @@ const isMediaId = (value: unknown): value is number | string =>
 
 const convertibleTypes: ReadonlySet<string> = new Set([
   "hero", "textEditor", "imageGrid", "gallery", "form", "contactForm", "menu", "press", "html",
+  "simpleMenuItem", "nonnopinos:simple_menu_item", "nonnopinos:home_feature",
 ]);
-const textFields = ["title", "subtitle", "content", "form_id", "html_id"];
+const textFields = [
+  "title", "subtitle", "content", "form_id", "html_id", "description", "price", "box_1_text", "box_2_text", "box_3_text",
+];
 const widthValues = new Set<unknown>([true, false, 1, 0, "1", "0", "true", "false"]);
 const isReferenceId = (value: unknown): value is string =>
   typeof value === "string" && /^[A-Za-z0-9_-]+$/.test(value);
@@ -37,6 +40,7 @@ export function buildLegacyMigrationPlan(source: unknown) {
 
   const manifests = new Map(loadBlockManifests().map((manifest) => [manifest.slug, manifest]));
   const plannedPages = pages.map(({ id, pathname, blocks }) => {
+    const originalIds = new Set(blocks.map((block) => block.id));
     const planned = blocks.flatMap((block) => {
       const { type, data } = block;
       const context = { pathname, blockId: block.id, blockType: type };
@@ -48,6 +52,7 @@ export function buildLegacyMigrationPlan(source: unknown) {
         addIssue("unsupported-block");
         return [];
       }
+      const contract = legacyBlockContract(type)!;
       const issueCount = report.issues.length;
       for (const key of block.unknownKeys) addIssue("unmapped-field", key);
       if (!acceptsTunes(type, data, block.tunes)) addIssue("unsupported-configuration", "tunes");
@@ -70,6 +75,9 @@ export function buildLegacyMigrationPlan(source: unknown) {
         addIssue("invalid-value", "form_id");
       }
       if (type === "menu" && !isReferenceId(data.menu_id)) addIssue("invalid-value", "menu_id");
+      if (contract.target === "menu-special" && (data.title == null || (typeof data.title === "string" && !data.title.trim()))) {
+        addIssue("invalid-value", "title");
+      }
       if (report.issues.length !== issueCount) return [];
 
       const imagesFor = (field: string) => {
@@ -79,14 +87,34 @@ export function buildLegacyMigrationPlan(source: unknown) {
         if (!ids.every(isMediaId)) addIssue("invalid-value", field);
         return ids;
       };
-      const fields = mapLegacyEditorialFields(type, data, imagesFor, "Legacy block");
+      const mapped = type === "nonnopinos:home_feature"
+        ? mapLegacyHomeFeature(block.id, data, (field) => imagesFor(field)[0] ?? null)
+        : [{ id: block.id, type: contract.target, fields: mapLegacyEditorialFields(type, data, imagesFor, "Legacy block") }];
+      if (type === "nonnopinos:home_feature") {
+        for (const slot of [1, 2]) {
+          const title = data[`box_${slot}_text`];
+          const image = data[`box_${slot}_image`];
+          const url = data[`box_${slot}_url`];
+          if ((!isEmpty(image) && image !== "" || (typeof url === "string" && url.trim()))
+            && (typeof title !== "string" || !title.trim())) {
+            addIssue("invalid-value", `box_${slot}_text`);
+          }
+        }
+        const photo = mapped[1];
+        if (!photo && data.box_3_text) addIssue("invalid-value", "box_3_image");
+        if (photo && (originalIds.has(photo.id) || photo.id.length > 255)) {
+          addIssue("unsupported-configuration", "box_3_image");
+        }
+      }
       if (report.issues.length !== issueCount) return [];
 
-      const manifest = manifests.get(legacyBlockContract(type)?.target ?? "");
-      if (!fields || !manifest || Object.keys(fields).some((field) => !manifest.schema.fields.some(({ slug }) => slug === field))) {
-        throw new Error(`No compatible Starter manifest is available for legacy type "${type}".`);
-      }
-      return [{ id: block.id, type: manifest.slug, registryIdentity: manifest.registry_identity, data: fields }];
+      return mapped.map(({ id, type: target, fields }) => {
+        const manifest = manifests.get(target);
+        if (!fields || !manifest || Object.keys(fields).some((field) => !manifest.schema.fields.some(({ slug }) => slug === field))) {
+          throw new Error(`No compatible Starter manifest is available for legacy type "${type}".`);
+        }
+        return { id, type: manifest.slug, registryIdentity: manifest.registry_identity, data: fields };
+      });
     });
 
     try {
