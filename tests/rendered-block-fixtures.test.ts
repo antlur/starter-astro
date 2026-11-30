@@ -248,6 +248,9 @@ test("Astro renders editorial fixtures accessibly and shares sanitized rich-text
     assert.doesNotMatch(primaryNavigation, /__qa\/rendered-blocks/, "the internal QA page must not enter visible navigation");
     assert.match(primaryNavigation, /href="\/menu\/all-day\/">All Day<\/a>/);
     assert.match(primaryNavigation, /href="\/menu\/all-day\/#coffee">Coffee<\/a>/);
+    assert.match(primaryNavigation, /class="site-nav-link site-nav-link--outline" href="\/happenings\/">Happenings<\/a>/);
+    assert.match(primaryNavigation, /class="site-nav-link site-nav-link--button" href="\/menu\/">Order online<\/a>/);
+    assert.match(html, /<a class="site-mobile-action"[^>]+href="\/menu\/"[^>]*>Order online<\/a>/);
 
     const footerNavigation = firstTag(html, /<nav\b[^>]*aria-label="Footer navigation"[^>]*>[\s\S]*?<\/nav>/, "footer navigation");
     assert.match(footerNavigation, /href="\/happenings\/">Happenings<\/a>/);
@@ -287,12 +290,13 @@ test("API builds render nested navigation and publish saved redirects", async ()
     { id: "home", text: "Home", url: "/", parent_id: null },
     { id: "section", text: "Section", url: "/#section", parent_id: "home" },
     { id: "nested", text: "Nested page", url: "/#private-events-form", parent_id: "section" },
+    { id: "secondary", text: "Reservations", url: "/#private-events-form", parent_id: null, style: "outline" },
   ].map((item) => ({
     ...item,
     html: "",
     new_window: false,
     type: "link",
-    style: "link",
+    style: item.style ?? "link",
     children: [],
   }));
   const requestedPaths: string[] = [];
@@ -369,6 +373,8 @@ test("API builds render nested navigation and publish saved redirects", async ()
     assert.match(html, /href="\/#section">Section<\/a>/);
     assert.match(html, /class="site-nav-children site-nav-children--nested"/);
     assert.match(html, /href="\/#private-events-form">Nested page<\/a>/);
+    assert.match(html, /class="site-nav-link site-nav-link--outline" href="\/#private-events-form">Reservations<\/a>/);
+    assert.doesNotMatch(html, /<a class="site-mobile-action"/);
     assert.match(html, /<section id="private-events-form" class="contact-form-section"/);
     const form = footerElements(parseDocument(html), "form")[0];
     assert.ok(form);

@@ -22,6 +22,7 @@ const listClass = variant === "header"
         class:list={[
           variant === "header" && "site-nav-link",
           item.style === "button" && (variant === "header" ? "site-nav-link--button" : "site-footer-nav-link--button"),
+          variant === "header" && item.style === "outline" && "site-nav-link--outline",
         ]}
         href={item.url}
         target={item.newWindow ? "_blank" : undefined}

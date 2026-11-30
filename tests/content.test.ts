@@ -1462,7 +1462,8 @@ test("normalizes Backstage navigation and rejects unsafe link schemes", () => {
           text: "Download",
           url: "/menus/dinner.pdf?download=1",
           new_window: true,
-          children: [{ id: "menu-details", text: "Details", url: "/menus/dinner/details", new_window: false }],
+          style: "outline",
+          children: [{ id: "menu-details", text: "Details", url: "/menus/dinner/details", style: "unknown", new_window: false }],
         },
       ],
     }],
@@ -1481,7 +1482,7 @@ test("normalizes Backstage navigation and rejects unsafe link schemes", () => {
         text: "Download",
         url: "/menus/dinner.pdf?download=1",
         newWindow: true,
-        style: "link",
+        style: "outline",
         children: [{
           id: "menu-details",
           text: "Details",

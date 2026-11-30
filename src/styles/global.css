@@ -473,13 +473,17 @@ button:focus-visible,
   text-decoration: none;
 }
 
-.site-header nav a.site-nav-link--button {
+.site-header nav a:is(.site-nav-link--button, .site-nav-link--outline) {
   display: inline-flex;
   min-height: 2.5rem;
   align-items: center;
   padding: 0.55rem 0.9rem;
-  border: 1px solid var(--color-accent-strong);
+  border: 1px solid currentColor;
   border-radius: var(--ui-radius-button);
+}
+
+.site-header nav a.site-nav-link--button {
+  border-color: var(--color-accent-strong);
   background: var(--color-accent-strong);
   color: var(--color-primary-foreground);
 }
@@ -754,7 +758,7 @@ button:focus-visible,
     align-items: center;
   }
 
-  .site-header nav a.site-nav-link--button {
+  .site-header nav a:is(.site-nav-link--button, .site-nav-link--outline) {
     justify-content: center;
     margin-block: 0.4rem;
   }

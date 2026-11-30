@@ -60,7 +60,7 @@ export const fixtureSiteContent: SiteContent = {
         }],
       }],
     },
-    { id: "fixture-happenings-link", text: "Happenings", url: "/happenings/", newWindow: false, children: [] },
+    { id: "fixture-happenings-link", text: "Happenings", url: "/happenings/", newWindow: false, style: "outline", children: [] },
     { id: "fixture-press-link", text: "Press", url: "/press/", newWindow: false, children: [] },
     { id: "fixture-order-link", text: "Order online", url: "/menu/", newWindow: false, style: "button", children: [] },
   ],
