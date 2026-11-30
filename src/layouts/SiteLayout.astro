@@ -22,7 +22,7 @@ import { analyticsLink, googleAnalyticsId } from "../lib/analytics";
 import type { HeadlessPage, HeadlessWebsite, SiteNavigationItem } from "../lib/backstage/content";
 import type { SiteLocation } from "../lib/backstage/locations";
 import { getSiteBuild } from "../site/build";
-import { footerBrandLinks } from "../site/footer-brand-links";
+import { footerBrandLinks, footerPartnerBadges } from "../site/footer-brand-links";
 import { footerPromotions } from "../site/footer-promotions";
 import { locationBlockService } from "../site/location-choices";
 import { isRestaurantProfile } from "../site/profile";
@@ -137,13 +137,15 @@ const promotionBlocks = notFound ? [] : footerPromotions.flatMap(({ heading, bod
     id: `footer-promotion-${index}`, type: "call-to-action", fields: { heading, body, actions: [{ label: action.label, href }] },
   } }];
 });
-const brandItems = notFound ? [] : footerBrandLinks.items.flatMap(({ href, label, logo, tone }) => {
+const footerLogoItems = (items: typeof footerBrandLinks.items) => notFound ? [] : items.flatMap(({ href, label, logo, tone }) => {
   const linkUrl = safeExternalHttpsUrl(href);
   const logoUrl = safeImageUrl(logo);
   if (!label.trim() || !linkUrl || !logoUrl
     || (!/^\/(?!\/)[^\s\\]+$/.test(logoUrl) && !safeExternalHttpsUrl(logoUrl))) return [];
   return [{ link_url: linkUrl, link_label: label, image: { ...logo, url: logoUrl }, logo_tone: tone }];
 });
+const brandItems = footerLogoItems(footerBrandLinks.items);
+const partnerBadges = footerLogoItems(footerPartnerBadges);
 const homepageLocation = isHome && isRestaurantProfile() && locations.length === 1
   && (hasLocationsBlock || showLocationHoursFooter || showLegacyLocationHours) ? locations[0] : undefined;
 const fullHomeSchedule = hasDetailedVisitSection || showLocationHoursFooter || showLegacyLocationHours;
@@ -252,6 +254,13 @@ const homepageRestaurant = homepageLocation && locationStructuredData(homepageLo
         block={{ id: "footer-brand-links", type: "image-link-grid", fields: { heading: footerBrandLinks.heading, items: brandItems } }}
         isPrimary={false}
         presentation="logo-row"
+      />}
+      {partnerBadges.length > 0 && <ImageLinkGrid
+        block={{ id: "footer-partner-badges", type: "image-link-grid", fields: { items: partnerBadges } }}
+        isPrimary={false}
+        presentation="logo-row"
+        ariaLabel="Partner and award badges"
+        openLinksInNewTab
       />}
       <div class="site-footer__base" data-ga-location="footer">
         <div class="site-footer__base-inner">

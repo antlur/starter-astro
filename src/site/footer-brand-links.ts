@@ -9,3 +9,5 @@ export const footerBrandLinks: { heading: string; items: readonly FooterBrandLin
   heading: "Visit our sister locations",
   items: [],
 };
+
+export const footerPartnerBadges: readonly FooterBrandLink[] = [];
