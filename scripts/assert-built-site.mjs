@@ -22,6 +22,8 @@ assert.ok(htmlFiles.includes("index.html"), "The built site must include its hom
 assert.ok(htmlFiles.length > 0, "The build must contain rendered HTML pages.");
 
 const canonicalUrls = [];
+const redirectUrls = [];
+const redirectPattern = /<meta\s+http-equiv="refresh"\s+content="\d+;url=([^"]+)"/i;
 
 for (const file of htmlFiles) {
   const html = readFileSync(resolve(dist, file), "utf8");
@@ -31,6 +33,25 @@ for (const file of htmlFiles) {
   const robots = robotsTag?.match(/\bcontent=["']([^"']*)["']/i)?.[1];
 
   assert.ok(title?.trim(), `${file} must render a document title.`);
+  const redirect = html.match(redirectPattern)?.[1];
+  if (redirect) {
+    const target = decodeEntities(redirect);
+    assert.ok(target.startsWith("/") && !target.startsWith("//"), `${file} redirect must be local.`);
+    const link = new URL(target, baseUrl);
+    assert.equal(link.origin, baseUrl.origin, `${file} redirect must stay on the same origin.`);
+    assert.notEqual(link.href, new URL(routePath, baseUrl).href, `${file} cannot redirect to itself.`);
+    assert.match(robots ?? "", /^noindex\b/i, `${file} redirect must not be indexed.`);
+    const canonical = html.match(/<link\s+rel="canonical"\s+href="([^"]+)"/i)?.[1];
+    assert.ok(canonical, `${file} redirect must include a canonical URL.`);
+    assert.equal(new URL(decodeEntities(canonical), baseUrl).href, link.href, `${file} redirect must identify its target as canonical.`);
+    assert.ok([...html.matchAll(/<a\b[^>]*\bhref="([^"]+)"/gi)].some(([, href]) => decodeEntities(href) === target), `${file} redirect needs a fallback link.`);
+    assert.doesNotMatch(html, /<script\b|<form\b/i, `${file} redirect must not execute scripts or contain forms.`);
+    const destination = resolve(dist, fileForPath(link.pathname));
+    assert.ok(existsSync(destination), `${file} redirect destination must exist.`);
+    assert.doesNotMatch(readFileSync(destination, "utf8"), redirectPattern, `${file} redirect cannot point to another redirect.`);
+    redirectUrls.push(new URL(routePath, baseUrl).href);
+    continue;
+  }
   assert.match(html, /<html\b[^>]*\blang=["'][^"']+["']/i, `${file} must declare its document language.`);
   assert.match(html, /<a\b[^>]*\bhref=["']#main-content["'][^>]*>[\s\S]*?Skip to content/i, `${file} must render the skip link.`);
   assert.match(html, /<main\b[^>]*\bid=["']main-content["']/i, `${file} must render the main landmark.`);
@@ -100,6 +121,9 @@ if (mode === "preview") {
 
   for (const canonical of canonicalUrls) {
     assert.ok(sitemapUrls.has(canonical), `The sitemap must include ${canonical}.`);
+  }
+  for (const redirect of redirectUrls) {
+    assert.ok(!sitemapUrls.has(redirect), `The sitemap must not list redirect ${redirect}.`);
   }
 }
 

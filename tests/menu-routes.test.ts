@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { normalizeMenu } from "../src/lib/backstage/menus";
-import { menuLocationScopeForRoute, menuRoutesForLocation, uniqueMenuRoutes } from "../src/site/menu-routes";
+import { branchMenuLandingTarget, menuLocationScopeForRoute, menuRoutesForLocation, uniqueMenuRoutes } from "../src/site/menu-routes";
 
 test("shows one link per menu and keeps the current alias selected", () => {
   const firstMenu = normalizeMenu({ id: "menu-1", title: "All Day", slug: "all-day", categories: [] });
@@ -86,6 +86,34 @@ test("branch menu switches prefer explicit nested details and keep the active la
   assert.deepEqual(paths(routes, beverageDetail), [foodDetail, beverageDetail]);
   assert.deepEqual(paths(routes, landing), [landing, beverageDetail]);
   assert.deepEqual(paths(routes.filter(({ path }) => path !== foodDetail), beverageDetail), [landing, beverageDetail]);
+});
+
+test("only redirects a branch landing with one proven detail for the first published menu", () => {
+  const menu = (id: string, published_at: string | null = "2020-01-01") =>
+    normalizeMenu({ id, title: id, slug: id, published_at, categories: [] });
+  const food = menu("food");
+  const beverage = menu("beverage");
+  const draft = menu("draft", null);
+  const branch = { path: "/locations/north/", location: { id: "north", menuIds: [draft.id, food.id, beverage.id] } };
+  const landing = { path: branch.path + "dining/", locationId: "north", menu: food, label: "First menu" };
+  const detail = { ...landing, path: landing.path + "dishes/" };
+  const other = { ...landing, path: landing.path + "drinks/", menu: beverage };
+  const unpublished = { ...landing, path: landing.path + "draft/", menu: draft };
+  const redirect = (routes: typeof detail[], source = landing, location = branch) =>
+    branchMenuLandingTarget(source, location, routes);
+
+  assert.equal(redirect([landing, detail, other, unpublished]), detail.path);
+  assert.equal(redirect([landing, detail, unpublished]), null);
+  assert.equal(redirect([landing, other]), null);
+  assert.equal(redirect([landing, detail, { ...other, locationId: "south" }]), null);
+  assert.equal(redirect([landing, detail, { ...other, path: "/locations/north/other/" }]), null);
+  assert.equal(redirect([landing, detail, other, { ...detail, path: landing.path + "second-alias/" }]), null);
+  for (const unsafe of ["%2e%2e/", "dishes%2Fencoded/", "dishes%5Cencoded/"]) {
+    assert.equal(redirect([landing, { ...detail, path: landing.path + unsafe }, other]), null);
+  }
+  assert.equal(redirect([landing, detail, other], { ...landing, locationId: "south" }), null);
+  assert.equal(redirect([landing, detail, other], detail), null);
+  assert.equal(redirect([landing, detail, other], landing, { ...branch, location: { ...branch.location, menuIds: [beverage.id, food.id] } }), null);
 });
 
 test("omits cross-location menu choices for an ambiguous root menu route", () => {

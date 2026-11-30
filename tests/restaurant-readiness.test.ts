@@ -30,7 +30,7 @@ test("counts public branches, unique routable menus, and branches offering each 
   assert.deepEqual(inspectRestaurantLaunch(fixture, plan), {
     details: [
       "Public branches: 5",
-      "Public routable menus: 3 (7 routes)",
+      "Public routable menus: 3 (12 routes)",
       "Location service availability (public branches with provider links): ordering: 2/5, delivery: 0/5, reservation: 2/5, waitlist: 2/5",
       "Menu entry: /menu/",
       "Home page: /",

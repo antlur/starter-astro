@@ -34,6 +34,30 @@ export function locationRouteForPath<T extends SiteLocationRoute>(path: string, 
     .sort((left, right) => right.path.length - left.path.length)[0];
 }
 
+export function branchMenuLandingTarget(
+  landing: SiteMenuRoute,
+  locationRoute: SiteLocationRoute | undefined,
+  routes: readonly SiteMenuRoute[],
+): string | null {
+  if (!locationRoute || !pathWithin(landing.path, locationRoute.path)) return null;
+  const { id: locationId, menuIds } = locationRoute.location;
+  if (landing.locationId !== locationId || landing.menu.isPublished !== true || !menuIds) return null;
+
+  const branchMenus = routes.filter((route) => route.locationId === locationId && route.menu.isPublished === true);
+  // The resolver must agree with the branch's first published route-backed association.
+  const first = menuIds.find((id) => branchMenus.some(({ menu }) => menu.id === id));
+  if (landing.menu.id !== first) return null;
+  const prefix = normalizeRoutePath(landing.path);
+  const children = branchMenus.filter((route) => {
+    const path = normalizeRoutePath(route.path);
+    return menuIds.includes(route.menu.id) && path.startsWith(prefix) && /^[^/]+\/$/.test(path.slice(prefix.length))
+      && !/%(?:2f|5c)/i.test(path) && new URL(path, "https://starter.invalid").pathname === path;
+  });
+  if (!children.some(({ menu }) => menu.id !== first)) return null;
+  const matches = children.filter(({ menu }) => menu.id === first);
+  return matches.length === 1 ? normalizeRoutePath(matches[0].path) : null;
+}
+
 export const menuLocationScopeForRoute = (
   currentPath: string,
   currentMenuId: string,
