@@ -98,6 +98,7 @@ test("starter block identities align with the SDK registry namespace", () => {
     "starter-astro:instagram-feed@1",
     "starter-astro:locations@1",
     "starter-astro:media-with-text@1",
+    "starter-astro:menu-special@1",
     "starter-astro:menu@1",
     "starter-astro:rich-text@1",
     "starter-astro:recent-press@1",
@@ -110,6 +111,15 @@ test("starter block identities align with the SDK registry namespace", () => {
   assert.deepEqual(new Set(blockManifests.map((manifest) => manifest.registry_identity)), canonicalIdentities);
   assert.equal(heroManifest.derived_from, "backstage:hero@1");
   assert.ok(blockManifests.filter((manifest) => manifest.slug !== "hero").every((manifest) => manifest.derived_from === undefined));
+});
+
+test("Menu Special declares the same compact fields used for migrated items", () => {
+  const fields = blockManifest("menu-special").schema.fields;
+  assert.deepEqual(Object.fromEntries(fields.map(({ slug, type }) => [slug, type])), {
+    title: "text", description: "rich_text", price: "text", image: "image",
+  });
+  assert.equal(fields.find(({ slug }) => slug === "title")?.required, true);
+  assert.match(blockRendererSource, /"menu-special": MenuSpecial/);
 });
 
 test("Rich Text manifest exposes the fields used by its Astro renderer", () => {

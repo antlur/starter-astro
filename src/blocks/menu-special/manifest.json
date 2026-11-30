@@ -1,0 +1,16 @@
+{
+  "manifest_version": 1,
+  "type": "block",
+  "registry_identity": "starter-astro:menu-special@1",
+  "name": "Menu Special",
+  "slug": "menu-special",
+  "description": "A single menu special with an optional image, description, and authored price.",
+  "schema": {
+    "fields": [
+      { "name": "Title", "slug": "title", "type": "text", "required": true, "order": 0 },
+      { "name": "Description", "slug": "description", "type": "rich_text", "order": 1 },
+      { "name": "Price", "slug": "price", "type": "text", "order": 2 },
+      { "name": "Image", "slug": "image", "type": "image", "order": 3 }
+    ]
+  }
+}
