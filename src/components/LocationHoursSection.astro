@@ -1,7 +1,7 @@
 ---
 import { GAEvents } from "@antlur/backstage/constants/google-events";
 import { phoneLabel } from "../lib/phone-label";
-import type { SiteLocation } from "../lib/backstage/locations";
+import { hasLocationSchedule, type SiteLocation } from "../lib/backstage/locations";
 import { analyticsLink } from "../lib/analytics";
 import { sanitizeRichText } from "../lib/sanitize-rich-text";
 import { locationFragment } from "../lib/page-fragments";
@@ -39,7 +39,7 @@ const { locations } = Astro.props;
                 {location.mapUrl && <a class="location-hours__directions" href={location.mapUrl} target="_blank" rel="noopener noreferrer" {...analyticsLink(GAEvents.CLICK_TO_MAP, { location: "location_hours", store: location.slug })}>Get directions<span class="sr-only"> to {location.name}</span></a>}
               </div>
             </div>
-            {(location.hours.length > 0 || Boolean(location.specialHours?.length)) && (
+            {hasLocationSchedule(location) && (
               <section class="location-hours__hours" aria-label={`${location.name} hours`}>
                 <h4>Hours</h4>
                 <LocationSchedule location={location} groupHeading="h5" />

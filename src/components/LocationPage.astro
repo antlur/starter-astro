@@ -4,7 +4,7 @@ import { sanitizeRichText } from "../lib/sanitize-rich-text";
 import { phoneLabel } from "../lib/phone-label";
 import { analyticsLink } from "../lib/analytics";
 import { responsivePhoto } from "../lib/responsive-photo";
-import { locationSchemaUrl, locationStructuredData, type SiteLocation } from "../lib/backstage/locations";
+import { hasLocationSchedule, locationSchemaUrl, locationStructuredData, type SiteLocation } from "../lib/backstage/locations";
 import { menusForLocation, type SiteLocationRoute, type SiteMenuRoute } from "../site/menu-routes";
 import { isRestaurantProfile } from "../site/profile";
 import JsonLd from "./JsonLd.astro";
@@ -61,7 +61,7 @@ const photoAttrs = location.imageUrl && location.imageWidth && location.imageHei
       )}
     </section>
 
-    {(location.hours.length > 0 || Boolean(location.specialHours?.length)) && (
+    {hasLocationSchedule(location) && (
       <section class="location-page__hours" aria-labelledby="location-hours-title">
         <h2 id="location-hours-title">Hours</h2>
         <LocationSchedule location={location} />

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { isPublicLocation, locationSchemaUrl, locationStructuredData, normalizeLocation } from "../src/lib/backstage/locations";
+import { hasLocationSchedule, isPublicLocation, locationSchemaUrl, locationStructuredData, normalizeLocation } from "../src/lib/backstage/locations";
 
 test("builds a location-specific structured-data URL when the site origin is configured", () => {
   const site = new URL("https://fieldwork.example.test");
@@ -161,12 +161,13 @@ test("keeps named Backstage hour groups separate without changing flat hours", (
   const location = normalizeLocation({
     hours: [
       { label: null, days: [{ day: "Friday", closed24Hours: true }] },
-      { label: " Kitchen ", days: [
+      { label: " Kitchen ", notes: " Ask inside about parking.\n Street parking also available. ", days: [
         { day: "Tuesday", openTime: "11:00", closeTime: "21:00" },
         { day: "Monday", openTime: "11:00", closeTime: "21:00" },
         { day: "Thursday", hidden: true, openTime: "11:00", closeTime: "21:00" },
       ] },
-      { label: "Patio", days: [{ day: "Wednesday", openTime: "11:00", closeTime: "21:00" }] },
+      { label: "Patio", notes: 123, days: [{ day: "Wednesday", openTime: "11:00", closeTime: "21:00" }] },
+      { label: "Temporarily closed", notes: "Reopens in spring.", days: [] },
       { label: "Empty", days: [null, { day: "Funday", closed24Hours: true }] },
       null,
     ],
@@ -174,13 +175,25 @@ test("keeps named Backstage hour groups separate without changing flat hours", (
 
   assert.deepEqual(location.hourGroups, [
     { label: null, hours: [{ day: "Fri", value: "Closed", order: 4 }] },
-    { label: "Kitchen", hours: [{ day: "Mon-Tue", value: "11 AM - 9 PM", order: 1 }] },
+    { label: "Kitchen", notes: "Ask inside about parking.\n Street parking also available.", hours: [{ day: "Mon-Tue", value: "11 AM - 9 PM", order: 1 }] },
     { label: "Patio", hours: [{ day: "Wed", value: "11 AM - 9 PM", order: 2 }] },
+    { label: "Temporarily closed", notes: "Reopens in spring.", hours: [] },
   ]);
   assert.deepEqual(location.hours, [
     { day: "Mon-Wed", value: "11 AM - 9 PM", order: 2 },
     { day: "Fri", value: "Closed", order: 4 },
   ]);
+});
+
+test("keeps a note-only schedule visible without adding opening hours", () => {
+  const location = normalizeLocation({
+    hours: [{ label: "Patio", days: [], notes: " Reopens in spring. " }],
+  });
+
+  assert.equal(hasLocationSchedule(location), true);
+  assert.deepEqual(location.hourGroups, [{ label: "Patio", hours: [], notes: "Reopens in spring." }]);
+  assert.deepEqual(location.openingHoursSpecification, []);
+  assert.equal(hasLocationSchedule(normalizeLocation({ hours: [{ days: [], notes: "  " }] })), false);
 });
 
 test("normalizes legacy opening hours and omits invalid or incomplete schedule rows", () => {

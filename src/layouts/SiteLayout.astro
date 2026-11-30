@@ -91,7 +91,8 @@ const directoryBlocks = page?.blocks.filter(({ type, fields }) => type === "loca
 const hasLocationsBlock = hasPublicLocationRoutes && directoryBlocks.length > 0;
 const hasDetailedVisitSection = hasLocationsBlock && directoryBlocks.some(({ fields }) => fields.layout === "visit-panel");
 const hasAdditionalVisitDetails = locations.some((location) =>
-  location.hours.length > 1 || (location.hourGroups?.length ?? 0) > 1 || location.specialHours?.length || location.mapEmbedUrl,
+  location.hours.length > 1 || (location.hourGroups?.length ?? 0) > 1
+  || location.hourGroups?.some(({ notes }) => Boolean(notes)) || location.specialHours?.length || location.mapEmbedUrl,
 );
 const legacyLocationHours = pathname === "/"
   ? locations.length === 1 && !hasDetailedVisitSection && (!hasLocationsBlock || hasAdditionalVisitDetails)

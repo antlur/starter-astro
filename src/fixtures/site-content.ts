@@ -3,6 +3,7 @@ import { brandTokenNames, readThemeTokenDeclarations } from "../../backstage.the
 import backstageConfig from "../../backstage.config";
 import { fixtureContent } from "./content";
 import type { SiteContent } from "../lib/backstage/content";
+import type { SiteLocationHours } from "../lib/backstage/locations";
 
 export const fixtureWebsiteDesign = {
   theme: { colors: { palette: [{ token: "primary", value: "#294c3d" }] } },
@@ -15,6 +16,12 @@ export const fixtureWebsiteDesign = {
     values: { action: "palette:primary", "button-radius": "12px" },
   },
 };
+
+const fixtureRegularHours: SiteLocationHours[] = [
+  { day: "Mon-Thu", value: "7 AM - 4 PM", order: 0 },
+  { day: "Fri-Sat", value: "8 AM - 8 PM", order: 4 },
+  { day: "Sun", value: "8 AM - 2 PM", order: 6 },
+];
 
 export const fixtureSiteContent: SiteContent = {
   ...fixtureContent,
@@ -165,11 +172,8 @@ export const fixtureSiteContent: SiteContent = {
       imageUrl: null,
       imageAlt: "",
       loyaltyUrl: null,
-      hours: [
-        { day: "Mon-Thu", value: "7 AM - 4 PM", order: 0 },
-        { day: "Fri-Sat", value: "8 AM - 8 PM", order: 4 },
-        { day: "Sun", value: "8 AM - 2 PM", order: 6 },
-      ],
+      hours: fixtureRegularHours,
+      hourGroups: [{ label: "Regular Hours", hours: fixtureRegularHours, notes: "Ask inside about parking validation." }],
       openingHoursSpecification: [
         ...["Monday", "Tuesday", "Wednesday", "Thursday"].map((day) => ({
           dayOfWeek: `https://schema.org/${day}`,
