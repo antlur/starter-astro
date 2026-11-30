@@ -92,6 +92,8 @@ Menu pages render the full category and placement model, including local menu-it
 
 The shared Location & Hours footer uses `#location`. Menu section links use the same title-derived fragments as the original Starter (for example, `#appetizers`), with numeric suffixes only to avoid page-level collisions.
 
+For a legacy restaurant preview, set `BACKSTAGE_SITE_PROFILE=restaurant` to use Backstage as the design source. Supported legacy page and site chrome colors fill the shared semantic roles where an explicit saved theme value is absent. Legacy `default`, `heading`, and `nav-item` font roles and saved Adobe Fonts project stylesheets are reused. Missing or invalid values keep the Starter's defaults. A local design source still ignores remote colors, families, and stylesheets.
+
 Each assignable layout lives in `src/layouts/<slug>/` with a `manifest.json` and Astro renderer. Its manifest uses the same envelope as block manifests (`manifest_version`, `type`, `name`, `slug`, and `schema.fields`) while keeping layout-specific fields in its schema. The manifest describes the Backstage editing contract; the explicit renderer map in `src/components/PageLayoutRenderer.astro` connects its slug to Astro code. `src/layouts/definitions.ts` imports layout manifests, supplies the definitions to runtime validation, and derives the default layout slug. Keep Astro routes under `src/pages` and the non-assignable site shell at `src/layouts/SiteLayout.astro`. The root `backstage.config.ts` provides the layout definitions and points block discovery to `src/blocks`; it is the SDK CLI configuration entry point. Run `npm run sync:layouts` with the account's CMS Custom Layouts module enabled and a token that can manage layouts. Assign a synced layout to a page in Backstage; Astro passes its data and page settings to the matching component. Pages without an assigned layout use the default Standard Page. API builds verify that Custom Layouts is enabled and the assigned layout's field schema matches the local manifest. An assigned layout without a matching component fails the build, so add the renderer before assigning a new layout slug.
 
 ## Design tokens
@@ -141,8 +143,8 @@ Font-family mappings named `display` and `body` map to `--brand-font-display` an
 full `--brand-font-*` names are also accepted. Legacy `heading` maps to `display`
 unless the site declares a separate heading slot. Font values must be ordinary
 comma-separated family names, optionally quoted; CSS functions, declarations and
-markup are rejected. Font URLs/downloads are not imported: load font assets in the
-site, with fallback families in each stack.
+markup are rejected. Outside Legacy Preview, font URLs/downloads are not
+imported: load font assets in the site, with fallback families in each stack.
 
 The order is local CSS defaults, matching Backstage Brand values, then valid saved
 Theme overrides. Missing/cleared/invalid remote values leave CSS in control. UI
