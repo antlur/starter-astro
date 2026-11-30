@@ -117,6 +117,14 @@ test("Astro renders editorial fixtures accessibly and shares sanitized rich-text
     }
     assert.match(html, /<h1\b[^>]*>A video hero rendered by Astro<\/h1>/);
     assert.match(html, /<section\b[^>]*class="hero hero--text-only"[^>]*>[\s\S]*?<h2\b[^>]*>A hero with no photo yet<\/h2>/);
+    const heroes = [...html.matchAll(/<figure class="hero__media"[^>]*>[\s\S]*?<\/figure>/g)].map((match) => match[0]);
+    assert.equal(heroes.length, 3);
+    assert.match(heroes[0]!, /aria-roledescription="carousel"/);
+    assert.match(heroes[0]!, /aria-label="Play image rotation"[\s\S]*?aria-label="Previous image"/);
+    assert.equal([...heroes[0]!.matchAll(/data-hero-slide/g)].length, 10);
+    assert.match(heroes[1]!, /data-hero-carousel/);
+    assert.doesNotMatch(heroes[1]!, /data-hero-toggle/);
+    assert.doesNotMatch(heroes[2]!, /data-hero-carousel|data-hero-toggle/);
     assert.equal([...html.matchAll(/<h1\b/g)].length, 1, "the page should have one primary heading");
     assert.match(html, /<h2\b[^>]*>Ricotta gnocchi<\/h2>[\s\S]*?>25<\/[^>]+>[\s\S]*?With <em>sage<\/em> and brown butter\.[\s\S]*?<h2\b[^>]*>Grilled trout<\/h2>[\s\S]*?>Market price<\/[^>]+>/);
     assert.doesNotMatch(html, /unsafeSpecial\(\)/);

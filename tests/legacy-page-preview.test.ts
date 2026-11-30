@@ -52,6 +52,7 @@ test("resolves legacy media IDs and collects only unresolved IDs for lookup", ()
   assert.deepEqual(collectLegacyPageMediaIds(rawPages), ["12"]);
   const pages = normalizeLegacyPreviewPages(rawPages, new Map([["12", media]]));
   assert.deepEqual(pages[0].blocks[0].fields.image, [media, { id: 13, url: "https://cdn.example.test/13.jpg" }]);
+  assert.equal(pages[0].blocks[0].fields.imageRotation, "automatic");
 });
 
 const legacyPage = (pathname: string, blocks: unknown[]) => ({

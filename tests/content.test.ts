@@ -68,6 +68,7 @@ test("Hero manifest exposes the fields used by its Astro renderer", () => {
     "heading",
     "image",
     "imageAlt",
+    "imageRotation",
     "logo",
     "logoAlt",
     "variant",
@@ -919,6 +920,7 @@ test("rejects account block schemas that drift from the local field contract", (
 test("existing accounts can use their previous restaurant block schemas until they select a new option", () => {
   for (const [manifest, field, newValue, withdrawnOption] of [
     [heroManifest, "variant", "compact", "compact"],
+    [heroManifest, "imageRotation", "automatic", null],
     [cardGridManifest, "layout", "lead-feature", null],
     [mediaWithTextManifest, "section_width", "edge-to-edge", "edge-to-edge"],
     [mediaWithTextManifest, "tone", "inverse", null],
