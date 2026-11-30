@@ -1,9 +1,10 @@
 import { isLegacyEnabled, legacyBlockContract } from "./legacy-page-preview";
 
 type RecordValue = Record<string, unknown>;
-type IssueCode = "assigned-layout" | "unsupported-block" | "unmapped-field" | "multiple-media" | "unsupported-configuration";
+type IssueCode = "assigned-layout" | "unsupported-block" | "unmapped-field" | "multiple-media" | "unsupported-configuration"
+  | "invalid-value" | "invalid-anchor";
 
-interface MappingIssue {
+export interface MappingIssue {
   code: IssueCode;
   pathname: string;
   blockId?: string;
@@ -17,7 +18,7 @@ const record = (value: unknown): value is RecordValue =>
 const nonempty = (value: unknown): value is string =>
   typeof value === "string" && value.trim().length > 0;
 
-export const legacyPreflight = (value: unknown) => {
+export const inspectEditableLegacyPages = (value: unknown) => {
   if (!Array.isArray(value) || value.length === 0) {
     throw new Error("Expected a nonempty editable page array from Backstage MCP get-pages-tool.");
   }
@@ -25,10 +26,11 @@ export const legacyPreflight = (value: unknown) => {
   const issues: MappingIssue[] = [];
   const targets = new Map<string, number>();
   const pageIds = new Set<string>();
-  let websiteId: string | undefined;
+  const pathnames = new Set<string>();
+  let websiteId = "";
   let blockCount = 0;
 
-  for (const [index, page] of value.entries()) {
+  const pages = value.map((page, index) => {
     if (!record(page) || !nonempty(page.id) || !nonempty(page.website_id)
       || !nonempty(page.pathname) || !page.pathname.startsWith("/")
       || (page.layout_id !== null && !nonempty(page.layout_id))
@@ -42,24 +44,35 @@ export const legacyPreflight = (value: unknown) => {
     pageIds.add(page.id);
 
     const pathname = page.pathname;
+    const routeKey = pathname.replace(/\/+$/, "") || "/";
+    if (pathnames.has(routeKey)) throw new Error("The export contains a duplicate pathname.");
+    pathnames.add(routeKey);
     if (page.layout_id !== null || nonempty(page.template)) issues.push({ code: "assigned-layout", pathname });
 
+    const blockIds = new Set<string>();
     // Report mapping coverage only; resolving field values and relationships needs a rehearsal.
-    for (const [blockIndex, block] of page.blocks.blocks.entries()) {
+    const blocks = page.blocks.blocks.map((block, blockIndex) => {
       if (!record(block) || !(nonempty(block.id) || Number.isSafeInteger(block.id)) || !nonempty(block.type)
         || !(record(block.data) || (Array.isArray(block.data) && block.data.length === 0))) {
         throw new Error(`Page ${index + 1}, block ${blockIndex + 1} is not an editable block with type and data.`);
       }
 
       blockCount++;
-      const context = { pathname, blockId: String(block.id), blockType: block.type };
+      const id = String(block.id);
+      if (blockIds.has(id)) throw new Error(`Page ${index + 1} contains a duplicate block ID.`);
+      blockIds.add(id);
+      const data = record(block.data) ? block.data : {};
+      const editorialBlock = {
+        id, type: block.type, data, tunes: block.tunes,
+        unknownKeys: Object.keys(block).filter((key) => !["id", "type", "data", "tunes"].includes(key)),
+      };
+      const context = { pathname, blockId: id, blockType: block.type };
       const contract = legacyBlockContract(block.type);
       if (!contract) {
         issues.push({ code: "unsupported-block", ...context });
-        continue;
+        return editorialBlock;
       }
 
-      const data = record(block.data) ? block.data : {};
       const configurationIssues = Object.entries(contract.validateFields ?? {})
         .flatMap(([field, accepts]) => accepts(data[field]) ? [] : [field]);
       if (contract.requiredEnabled && !isLegacyEnabled(data[contract.requiredEnabled])) {
@@ -74,15 +87,23 @@ export const legacyPreflight = (value: unknown) => {
           issues.push({ code: "multiple-media", ...context, field });
         }
       }
-    }
-  }
+      return editorialBlock;
+    });
+    return { id: page.id, pathname, blocks };
+  });
 
   return {
-    scope: "editable-block-mapping-only",
-    pageCount: pageIds.size,
-    blockCount,
-    targets: Object.fromEntries([...targets].sort(([a], [b]) => a.localeCompare(b))),
-    issues,
-    cutoverVerified: false,
+    websiteId,
+    pages,
+    report: {
+      scope: "editable-block-mapping-only",
+      pageCount: pageIds.size,
+      blockCount,
+      targets: Object.fromEntries([...targets].sort(([a], [b]) => a.localeCompare(b))),
+      issues,
+      cutoverVerified: false,
+    },
   } as const;
 };
+
+export const legacyPreflight = (value: unknown) => inspectEditableLegacyPages(value).report;

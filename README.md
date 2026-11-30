@@ -98,6 +98,15 @@ npm run --silent legacy:preflight -- /path/to/editable-pages.json
 
 The command makes no network requests. It reports unsupported blocks, unmapped fields, fields with more media items than the shared renderer supports, and assigned layouts without printing content values. Exit `2` means mapping gaps were found; exit `1` means the input could not be inspected. Exit `0` means no mapping gaps were observed in that export, not that the site is ready to switch. Before cutover, verify all public routes and redirects, assets, provider links, form delivery, and the converted block definitions on an isolated rehearsal. Keep the old live renderer and routing unchanged until cutover is approved.
 
+For an isolated migration rehearsal, request the local conversion plan explicitly. Unlike the redacted report, a successful plan contains editable content and must stay outside the repository and shared logs:
+
+```bash
+umask 077
+npm run --silent legacy:preflight -- --plan /path/to/editable-pages.json > /path/to/private-plan.json
+```
+
+The plan covers the Hero, Text Editor, Gallery, Image Grid, and Contact Form families. It preserves page and block IDs, paths, block and image order, and stored media/form references without resolving them to public URLs. Exit `2` writes only a content-redacted report to stderr and produces no plan. A plan uses portable registry identities, not installed Backstage block IDs, and is not a page update request. Verify ownership and resolve the exact installed definitions before any separate apply step. Do not upload the plan as site input or use it to switch a live account.
+
 The preview adapter reads rendered legacy blocks (`block` and `data`), not editable CMS data. It keeps selected menu and form IDs, preserves the order of hero and gallery images, and maps legacy `imageGrid` to an uncropped gallery for promotional graphics. Legacy `gallery` uses the regular Starter gallery without the old lightbox. Unresolved images and unsupported gallery column counts report the page and block instead of dropping content or choosing a different layout. Check the result against the legacy site before planning a cutover: the adapter cannot report content already omitted by the API, and it does not recreate routes implemented only by the old frontend.
 
 This bounded slice also maps legacy `hero-video` blocks with exactly one supported `media` asset and an optional single `poster` from their arrays, and preserves validated `html_id` anchors on legacy `form` and `contactForm` sections; missing video, malformed or multiple assets, duplicate anchors, or reserved IDs fail with page/block context.

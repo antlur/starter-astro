@@ -1,0 +1,143 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { buildLegacyMigrationPlan } from "../src/lib/backstage/legacy-migration-plan";
+
+const page = (id: string, pathname: string, blocks: unknown[]) => ({
+  id,
+  website_id: "site-1",
+  pathname,
+  layout_id: null,
+  blocks: { blocks },
+});
+
+const block = (id: string, type: string, data: Record<string, unknown>, extra = {}) => ({ id, type, data, ...extra });
+
+const mapped = (plan: NonNullable<ReturnType<typeof buildLegacyMigrationPlan>["plan"]>, id: string) =>
+  plan.pages.flatMap(({ blocks }) => blocks).find((candidate) => candidate.id === id)!;
+
+const rejected = (value: unknown) => {
+  const result = buildLegacyMigrationPlan(value);
+  assert.equal(result.plan, null);
+  assert.ok(result.report.issues.length > 0);
+  return result;
+};
+
+const runPlanCli = (value: unknown) => spawnSync(process.execPath, [
+  "--import", "tsx", fileURLToPath(new URL("../scripts/legacy-preflight.ts", import.meta.url)), "--plan", "-",
+], { encoding: "utf8", input: JSON.stringify(value) });
+
+test("builds editable block mappings with raw media IDs and known legacy defaults", () => {
+  const result = buildLegacyMigrationPlan([
+    page("home", "/", [
+      block("hero-wide", "hero", {
+        content: "<p>Welcome</p>", bg_media_id: [101, "102"], logo_media_id: [103], full_width: true,
+      }, { tunes: { FullWidthTune: { fullWidth: false } } }),
+      block("hero-standard", "hero", { content: "Standard", bg_media_id: null, logo_media_id: [] }),
+      block("gallery", "gallery", { title: "Gallery", max_columns: 4, media_ids: [201, "202"] }),
+      block("image-grid", "imageGrid", { title: "Posters", media_ids: [301] }),
+      block("text", "textEditor", { content: "<p>Details</p>" }),
+      block("form-with-anchor", "form", {
+        title: "Contact", subtitle: "Get in touch", form_id: "form-1", html_id: "contact-form",
+      }),
+      block("form-without-anchor", "contactForm", { form_id: "form-2" }),
+    ]),
+  ]);
+
+  assert.deepEqual(result.report.issues, []);
+  assert.equal(result.plan?.version, 1);
+  assert.equal(result.plan?.websiteId, "site-1");
+  assert.equal(result.plan?.cutoverVerified, false);
+  assert.deepEqual(result.plan?.pages.map(({ id, pathname }) => ({ id, pathname })), [{ id: "home", pathname: "/" }]);
+
+  assert.equal(mapped(result.plan!, "hero-wide").registryIdentity, "starter-astro:hero@1");
+  assert.deepEqual(mapped(result.plan!, "hero-wide").data, {
+    variant: "full-bleed-image", heading: "", body: "<p>Welcome</p>", image: [101, "102"], logo: 103,
+  });
+  assert.deepEqual(mapped(result.plan!, "hero-standard").data, {
+    heading: "", body: "Standard", image: [], logo: null,
+  });
+
+  const gallery = mapped(result.plan!, "gallery");
+  assert.equal(gallery.registryIdentity, "starter-astro:image-gallery@1");
+  assert.equal(gallery.data.heading, "Gallery");
+  assert.equal(gallery.data.columns, "4");
+  assert.equal(gallery.data.image_fit, "cover");
+  assert.deepEqual((gallery.data.images as Array<{ image: unknown }>).map(({ image }) => image), [201, "202"]);
+
+  const imageGrid = mapped(result.plan!, "image-grid");
+  assert.equal(imageGrid.data.columns, "3");
+  assert.equal(imageGrid.data.image_fit, "contain");
+  assert.deepEqual((imageGrid.data.images as Array<{ image: unknown }>).map(({ image }) => image), [301]);
+
+  assert.deepEqual(mapped(result.plan!, "text").data, { body: "<p>Details</p>" });
+  assert.deepEqual(mapped(result.plan!, "form-with-anchor").data, {
+    heading: "Contact", body: "Get in touch", form_id: "form-1", html_id: "contact-form",
+  });
+  assert.equal(mapped(result.plan!, "form-without-anchor").data.form_id, "form-2");
+  assert.equal(Object.hasOwn(mapped(result.plan!, "form-without-anchor").data, "html_id"), false);
+
+  const cli = runPlanCli([page("cli-home", "/", [block("hero", "hero", { content: "CLI" })])]);
+  assert.equal(cli.status, 0, cli.stderr);
+  assert.equal(JSON.parse(cli.stdout).pages[0].blocks[0].registryIdentity, "starter-astro:hero@1");
+});
+
+test("reports structural mapping gaps before conversion and redacts source values", () => {
+  const privateValue = "private-customer-content-9f31";
+  const result = rejected([page("home", "/", [
+    block("hero", "hero", {
+      content: privateValue,
+      private_field: privateValue,
+    }),
+    block("widget", "legacy:unsupported-widget", { embed: privateValue }),
+  ])]);
+
+  assert.ok(result.report.issues.some((issue) => issue.pathname === "/" && issue.blockId === "hero" && issue.field === "private_field"));
+  assert.ok(result.report.issues.some((issue) => issue.pathname === "/" && issue.blockType === "legacy:unsupported-widget"));
+  assert.doesNotMatch(JSON.stringify(result), /private-customer-content-9f31/);
+
+  const renderedMedia = [page("home", "/", [
+    block("hero", "hero", {
+      content: "Private caption",
+      bg_media_id: [{ id: 77, url: `https://media.invalid/${privateValue}.jpg` }],
+    }),
+  ])];
+  const mediaResult = rejected(renderedMedia);
+  assert.ok(mediaResult.report.issues.some((issue) => issue.pathname === "/" && issue.blockId === "hero" && issue.field === "bg_media_id"));
+  assert.doesNotMatch(JSON.stringify(mediaResult), /Private caption|private-customer-content-9f31|media\.invalid|77/);
+
+  const blockedCli = runPlanCli(renderedMedia);
+  assert.equal(blockedCli.status, 2, blockedCli.stderr);
+  assert.equal(blockedCli.stdout, "");
+  assert.doesNotMatch(blockedCli.stderr, /private-customer-content-9f31|media\.invalid/);
+});
+
+test("rejects duplicate block IDs and paths, unsafe or duplicate anchors, and unknown tunes", () => {
+  assert.throws(() => buildLegacyMigrationPlan([page("home", "/", [
+    block("duplicate", "textEditor", { content: "One" }),
+    block("duplicate", "textEditor", { content: "Two" }),
+  ])]));
+
+  assert.throws(() => buildLegacyMigrationPlan([
+    page("home", "/", []),
+    page("another-home", "/", []),
+  ]));
+
+  const badAnchor = rejected([page("contact", "/contact", [
+    block("form", "form", { form_id: "form-1", html_id: "not a valid anchor" }),
+  ])]);
+  assert.deepEqual(badAnchor.report.issues, [{ code: "invalid-anchor", pathname: "/contact", field: "html_id" }]);
+
+  const duplicateAnchors = rejected([page("contact", "/contact", [
+    block("form-1", "form", { form_id: "form-1", html_id: "contact-form" }),
+    block("form-2", "contactForm", { form_id: "form-2", html_id: "contact-form" }),
+  ])]);
+  assert.deepEqual(duplicateAnchors.report.issues, [{ code: "invalid-anchor", pathname: "/contact", field: "html_id" }]);
+
+  const unknownTune = rejected([page("home", "/", [
+    block("hero", "hero", { content: "Safe" }, { tunes: { PrivateTune: { value: "private-tune-value" } } }),
+  ])]);
+  assert.ok(unknownTune.report.issues.some((issue) => issue.blockId === "hero"));
+  assert.doesNotMatch(JSON.stringify(unknownTune), /private-tune-value/);
+});
