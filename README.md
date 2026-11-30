@@ -286,8 +286,8 @@ Font-family mappings named `display` and `body` map to `--brand-font-display` an
 full `--brand-font-*` names are also accepted. Legacy `heading` maps to `display`
 unless the site declares a separate heading slot. Font values must be ordinary
 comma-separated family names, optionally quoted; CSS functions, declarations and
-markup are rejected. Outside Legacy Preview, font URLs/downloads are not
-imported: load font assets in the site, with fallback families in each stack.
+markup are rejected. These mappings only set family stacks; they do not load
+font assets by themselves.
 
 The order is local CSS defaults, matching Backstage Brand values, then valid saved
 Theme overrides. Missing/cleared/invalid remote values leave CSS in control. UI
@@ -309,10 +309,11 @@ hex defaults from the existing brand/theme CSS. CSS remains the source of truth;
 there is no second hand-maintained default palette. Only hex colors and `var(...)`
 aliases resolving to hex can be registered as colors. The Starter also declares
 Button Radius from `--theme-radius-button`. Its CSS default must be a whole-pixel
-length from `0px` to `32px`, or `9999px` for Pill. Brand font-family values use the
-existing website font mappings; font assets and `--ui-*` properties stay site-owned.
+length from `0px` to `32px`, or `9999px` for Pill. **Body**, **Headings**, and
+**Navigation** derive their fallback family stacks from `--theme-font-*` and the
+local CSS aliases. Navigation covers header and footer links.
 
-Managed Button Radius requires radius support in Backstage and SDK **2.1.0** or later. Set
+Managed fonts require font support in Backstage and SDK **2.1.1** or later. Set
 `designTokens: { source: "backstage" }`, then register or preview supported Theme
 tokens explicitly (local mode skips this step):
 
@@ -324,10 +325,10 @@ npm run sync:theme-tokens
 Run the explicit sync with a Backstage account token that has website write access.
 Builds can keep using a read-only token. Sync replaces declarations only and retains
 saved editor values, including overrides for temporarily removed declarations.
-It does not write `brand.css`, `theme.css`, or font assets. Before registering
-Button Radius, upgrade every command runner that syncs this site's Theme Tokens.
-Older SDKs reject radius declarations. The version 1 restaurant setup manifest
-stays color-only; run the explicit sync after setup to register radius.
+It does not write `brand.css`, `theme.css`, or font assets. Upgrade every command
+runner that syncs this site's Theme Tokens; older SDKs reject font declarations.
+The version 1 restaurant setup manifest stays color-only; run the explicit sync
+after setup to register radius and font controls.
 
 When upgrading from SDK 1.22, add the explicit Backstage source to retain managed
 design and declaration sync. Existing account editor values are not deleted by
@@ -337,16 +338,27 @@ Under Backstage Settings → Theme Tokens, editors can pick palette references o
 custom hex colors, and choose Square, Soft, Pill, or a custom Button Radius.
 Clearing a value restores the CSS default. The build reads `theme_tokens` from the website response it
 already fetches, resolves palette tokens (or legacy palette names), and emits the
-saved color and radius overrides on `<html>`. Missing, cleared, or invalid values and missing
-palette colors leave the current CSS defaults in control; synced defaults are not
+saved color, radius, and font overrides on `<html>`. Missing, cleared, or invalid
+values and missing palette colors or font families leave the current CSS defaults in control; synced defaults are not
 inlined. This preserves aliases such as topbar to background when only background
 is changed. The build uses the same local CSS-derived declarations as sync and
 ignores removed keys or remotely remapped CSS variables. The published SDK validates
 the declaration contract. Sites without declarations keep their existing CSS
-behavior. Brand, font, and interface properties cannot be overridden through this
-color path, and no browser-side theme request is added. Declaration extraction
-supports the committed `:root` color definitions and direct `var(...)` aliases,
+behavior. Theme color values cannot override Brand, font, or interface properties,
+and no browser-side theme request is added. Declaration extraction supports the
+committed `:root` definitions and direct `var(...)` aliases,
 not a selectable or conditional theme library.
+
+To assign a font, add a named family stack under **Settings → Branding** (for
+example, `"Editorial Serif", Georgia, serif`), then select that name for the
+appropriate role under **Settings → Theme Tokens**. A normal Headless build with
+a valid selection can link saved HTTPS Adobe Fonts project stylesheets from
+Branding (`https://use.typekit.net/<project>.css`). A Theme Token cannot supply CSS
+or a URL. Load locally owned or other licensed font assets in the site CSS; each
+stack should include fallback families in case an external stylesheet fails.
+**Default** removes that role's override; it does not remove the Branding family.
+After rebuilding, verify the actual fonts load on the preview and production
+domains, on headings and in the opened mobile navigation as well as body text.
 
 A baked site's colors change on its next production rebuild. Configure the site's
 opt-in Backstage build hook to rebuild after editor changes, or trigger its usual

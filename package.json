@@ -22,7 +22,7 @@
     "sync:theme-tokens": "backstage sync theme-tokens"
   },
   "dependencies": {
-    "@antlur/backstage": "2.1.0",
+    "@antlur/backstage": "2.1.2",
     "entities": "^8.1.0",
     "pdfjs-dist": "6.5.438",
     "sanitize-html": "^2.17.7",
