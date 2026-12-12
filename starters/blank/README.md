@@ -11,7 +11,6 @@ before using assigned layouts, blocks or non-page routes. Unsupported content fa
 the build rather than disappearing.
 
 This base is preview-only: review the robots file and layout metadata before launch.
-During the split npm installs a packed copy of the sibling integration. Reinstall
-with `npm ci` after changing it. In a full checkout run `npm ci` at the root first
-so Vite can resolve the parent tsconfig. For a standalone checkout only include
-`starters/blank` and `packages/backstage-astro`, preserving their relative paths.
+This directory stands alone: `@antlur/backstage/website` ships with the SDK.
+In a full repository checkout run `npm ci` at the root first so Vite can resolve
+the parent tsconfig. Standalone projects only need this folder.

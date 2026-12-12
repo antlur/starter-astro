@@ -3,14 +3,14 @@ import { normalizeEvent, normalizeEventVenue, resolveEventTimezone, type SiteEve
 import { isPublicLocation, normalizeLocation, type LocationService, type SiteLocation } from "../lib/backstage/locations";
 import { normalizeMenu } from "../lib/backstage/menus";
 import { normalizePressRelease, type SitePressRelease } from "../lib/backstage/press";
-import { normalizeRoutePath } from "@antlur/backstage-astro";
+import { normalizeRoutePath } from "@antlur/backstage/website";
 import type { BlueprintRoute } from "./blueprint-routes";
 import { locationServiceLinks, locationServices, type LocationChoice } from "./location-choices";
 import { menusForLocation, type SiteMenuRoute } from "./menu-routes";
 import { isRestaurantProfile } from "./profile";
 import declaredApplicationRoutePaths from "./application-route-paths.json" with { type: "json" };
 
-export { normalizeRoutePath, pageForCanonicalRoute, resolveCanonicalPageRoutes } from "@antlur/backstage-astro";
+export { normalizeRoutePath, pageForCanonicalRoute, resolveCanonicalPageRoutes } from "@antlur/backstage/website";
 
 export interface CmsPageRoute {
   path: string;

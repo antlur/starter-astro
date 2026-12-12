@@ -1,6 +1,6 @@
 import type { SiteContent, SiteNavigationItem } from "../lib/backstage/content";
 import { attachEventsToBlocks, attachPressToBlocks, loadResolvedMenuMedia } from "../lib/backstage/content";
-import { BACKSTAGE_REQUEST_CONCURRENCY, mapWithConcurrency } from "@antlur/backstage-astro";
+import { BACKSTAGE_REQUEST_CONCURRENCY, mapWithConcurrency } from "@antlur/backstage/website";
 import { resolveDemoReviews } from "../fixtures/demo-reviews";
 import { finalizeBlueprintRoutes, resolveBlueprintRoutes } from "./blueprint-routes";
 import { addResolvedModuleContent, applicationRoutePaths, buildSiteRoutePlan, normalizeRoutePath, reportUnhandledRoutes, resolveCanonicalPageRoutes, type SiteRoutePlan } from "./routes";

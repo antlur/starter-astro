@@ -4,7 +4,7 @@ import { resolveBrandFontStylesheets, resolveWebsiteDesignTokens } from "./theme
 import { brandTokenNames, readThemeTokenDeclarations } from "../../../backstage.theme-tokens";
 import backstageConfig from "../../../backstage.config";
 import type { BackstageUserConfig } from "@antlur/backstage/config";
-import { BACKSTAGE_REQUEST_CONCURRENCY, createBackstageClient, mapWithConcurrency, readSite } from "@antlur/backstage-astro";
+import { BACKSTAGE_REQUEST_CONCURRENCY, createBackstageClient, mapWithConcurrency, readSite } from "@antlur/backstage/website";
 import { pageLayoutDefinitions } from "../../layouts/definitions";
 import { loadBlockManifests } from "./block-manifests";
 import { attachBackstageForms } from "./forms";
@@ -963,7 +963,7 @@ const loadSiteContent = async (
   const client = clientOverride ?? getBackstageClient();
 
   const [{ website: site, pages: rawPages, routePaths }, navigations, rawLocations, alerts] = await Promise.all([
-    readSite<unknown>(client, legacyPreview ? () => client.pages.getPages() : undefined),
+    legacyPreview ? readSite(client, () => client.pages.getPages()) : readSite(client),
     client.navigation.list(),
     client.locations.getLocations(),
     client.alerts.getAlerts(),

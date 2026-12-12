@@ -15,9 +15,7 @@ jobs:
         with:
           # Do not inherit the restaurant project's tsconfig or installed packages.
           sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /packages/backstage-astro/
-            /starters/blank/
+          sparse-checkout: /starters/blank/
       - uses: actions/setup-node@v4
         with:
           node-version: 22
