@@ -1,5 +1,10 @@
 # New Site Quickstart
 
+For a custom site with **no predefined blocks**, start with [the blank Astro starter](starters/blank/README.md).
+Use the contents of `starters/blank` as your project root. It installs the website helpers
+from `@antlur/backstage/website` as part of the SDK, so you do not need a sibling package
+or the block and layout sync steps below.
+
 Use this flow for a new Backstage account and a new repository based on the canonical `antlur/starter-astro` template. It creates a small Home/About scaffold; branding and real business content remain yours to configure.
 
 For a standard restaurant on the shared template, use the [restaurant launch runbook](RESTAURANT_LAUNCH.md) instead. It covers multi-location setup, editor-managed branding, and the timed rehearsal.
