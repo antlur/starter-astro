@@ -3,12 +3,14 @@ import { normalizeEvent, normalizeEventVenue, resolveEventTimezone, type SiteEve
 import { isPublicLocation, normalizeLocation, type LocationService, type SiteLocation } from "../lib/backstage/locations";
 import { normalizeMenu } from "../lib/backstage/menus";
 import { normalizePressRelease, type SitePressRelease } from "../lib/backstage/press";
-import { BACKSTAGE_REQUEST_CONCURRENCY, mapWithConcurrency } from "../lib/backstage/concurrency";
+import { normalizeRoutePath } from "@antlur/backstage-astro";
 import type { BlueprintRoute } from "./blueprint-routes";
 import { locationServiceLinks, locationServices, type LocationChoice } from "./location-choices";
 import { menusForLocation, type SiteMenuRoute } from "./menu-routes";
 import { isRestaurantProfile } from "./profile";
 import declaredApplicationRoutePaths from "./application-route-paths.json" with { type: "json" };
+
+export { normalizeRoutePath, pageForCanonicalRoute, resolveCanonicalPageRoutes } from "@antlur/backstage-astro";
 
 export interface CmsPageRoute {
   path: string;
@@ -42,44 +44,6 @@ export interface ResolvedSiteRoute {
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
-
-export const pageForCanonicalRoute = (
-  path: string,
-  resolution: unknown,
-  pages: HeadlessPage[],
-): HeadlessPage | null => {
-  if (!isRecord(resolution) || resolution.type !== "page" || !isRecord(resolution.meta) || !isRecord(resolution.data)) return null;
-  if (resolution.meta.type !== "page" || typeof resolution.meta.path !== "string") return null;
-
-  const canonicalPath = normalizeRoutePath(path);
-  if (normalizeRoutePath(resolution.meta.path) !== canonicalPath) {
-    throw new Error(`Backstage resolved ${path} to a different canonical page path.`);
-  }
-
-  const resolvedId = resolution.data.id;
-  if (typeof resolvedId !== "string" && typeof resolvedId !== "number") return null;
-  const page = pages.find((candidate) => candidate.id === String(resolvedId));
-
-  return page ? { ...page, pathname: canonicalPath } : null;
-};
-
-export const resolveCanonicalPageRoutes = async (
-  paths: readonly string[],
-  pages: HeadlessPage[],
-  resolver: (path: string) => Promise<unknown>,
-): Promise<{ pages: HeadlessPage[]; unhandledPaths: string[]; resolutions: ResolvedSiteRoute[] }> => {
-  const resolved = await mapWithConcurrency(paths, BACKSTAGE_REQUEST_CONCURRENCY, async (path) => ({ path, value: await resolver(path) }));
-  const routedPages: HeadlessPage[] = [];
-  const unhandledPaths: string[] = [];
-
-  for (const { path, value } of resolved) {
-    const page = pageForCanonicalRoute(path, value, pages);
-    if (page) routedPages.push(page);
-    else unhandledPaths.push(path);
-  }
-
-  return { pages: routedPages, unhandledPaths, resolutions: resolved };
-};
 
 export const addResolvedModuleContent = (
   content: SiteContent,
@@ -196,22 +160,6 @@ export const addResolvedModuleContent = (
 
 // Add paths backed by Astro-owned route files, such as a custom /private-events/ page.
 export const applicationRoutePaths: readonly string[] = declaredApplicationRoutePaths;
-
-export const normalizeRoutePath = (value: string): string => {
-  if (
-    !value.startsWith("/")
-    || value.startsWith("//")
-    || value.includes("?")
-    || value.includes("#")
-    || value.includes("\\")
-    || value.split("/").some((segment) => segment === "." || segment === "..")
-  ) {
-    throw new Error("Site routes must be safe absolute paths: " + value);
-  }
-
-  const segments = value.split("/").filter(Boolean);
-  return segments.length === 0 ? "/" : `/${segments.join("/")}/`;
-};
 
 const normalizeUniquePaths = (paths: readonly string[], source: string): string[] => {
   const normalized = paths.map(normalizeRoutePath);

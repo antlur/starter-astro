@@ -1,10 +1,10 @@
-import { BackstageClient } from "@antlur/backstage";
+import type { BackstageClient } from "@antlur/backstage";
 import type { AccountBlock, Alert, Field } from "@antlur/backstage";
 import { resolveBrandFontStylesheets, resolveWebsiteDesignTokens } from "./theme-tokens";
 import { brandTokenNames, readThemeTokenDeclarations } from "../../../backstage.theme-tokens";
 import backstageConfig from "../../../backstage.config";
 import type { BackstageUserConfig } from "@antlur/backstage/config";
-import { BACKSTAGE_REQUEST_CONCURRENCY, mapWithConcurrency } from "./concurrency";
+import { BACKSTAGE_REQUEST_CONCURRENCY, createBackstageClient, mapWithConcurrency, readSite } from "@antlur/backstage-astro";
 import { pageLayoutDefinitions } from "../../layouts/definitions";
 import { loadBlockManifests } from "./block-manifests";
 import { attachBackstageForms } from "./forms";
@@ -866,24 +866,11 @@ export const normalizeWebsite = (
 let contentPromise: Promise<SiteContent> | undefined;
 let backstageClient: BackstageClient | undefined;
 
-const getBackstageClient = (): BackstageClient => {
-  if (backstageClient) return backstageClient;
-
-  const token = import.meta.env.BACKSTAGE_API_KEY;
-  const accountId = import.meta.env.BACKSTAGE_ACCOUNT_ID;
-
-  if (!token || !accountId) {
-    throw new Error("BACKSTAGE_API_KEY and BACKSTAGE_ACCOUNT_ID are required when BACKSTAGE_SOURCE=api.");
-  }
-
-  backstageClient = new BackstageClient({
-    baseURL: import.meta.env.BACKSTAGE_API_URL || "https://bckstg.app/api",
-    token,
-    accountId,
-  });
-
-  return backstageClient;
-};
+const getBackstageClient = (): BackstageClient => backstageClient ??= createBackstageClient({
+  token: import.meta.env.BACKSTAGE_API_KEY,
+  accountId: import.meta.env.BACKSTAGE_ACCOUNT_ID,
+  baseURL: import.meta.env.BACKSTAGE_API_URL,
+});
 
 export const hydrateLegacyMenuRoute = async (
   path: string,
@@ -975,25 +962,13 @@ const loadSiteContent = async (
 
   const client = clientOverride ?? getBackstageClient();
 
-  const [websites, rawPages, routePaths, navigations, rawLocations, alerts] = await Promise.all([
-    client.website.getWebsites(),
-    legacyPreview ? client.pages.getPages() : client.pages.getHeadlessPages(),
-    client.website.routes(),
+  const [{ website: site, pages: rawPages, routePaths }, navigations, rawLocations, alerts] = await Promise.all([
+    readSite<unknown>(client, legacyPreview ? () => client.pages.getPages() : undefined),
     client.navigation.list(),
     client.locations.getLocations(),
     client.alerts.getAlerts(),
   ]);
 
-  if (!Array.isArray(websites) || websites.length !== 1) {
-    throw new Error(
-      "This starter expects exactly one Backstage website per account. The current Pages SDK does not filter pages by website yet."
-    );
-  }
-
-  if (!Array.isArray(rawPages)) {
-    throw new Error("Backstage did not return a pages collection.");
-  }
-  if (!Array.isArray(routePaths)) throw new Error("Backstage did not return a routes collection.");
   if (!Array.isArray(rawLocations)) throw new Error("Backstage did not return a locations collection.");
   if (!Array.isArray(alerts)) throw new Error("Backstage did not return an alerts collection.");
 
@@ -1001,7 +976,7 @@ const loadSiteContent = async (
     ? normalizeLegacyPreviewPages(rawPages, await loadLegacyPageMedia(client, collectLegacyPageMediaIds(rawPages)))
     : rawPages;
   const normalizedPages = pagePayloads.map(normalizePage);
-  const website = normalizeWebsite(websites[0], backstageConfig, legacyPreview);
+  const website = normalizeWebsite(site, backstageConfig, legacyPreview);
   const pageMenuIds = normalizedPages.flatMap((page) => page.blocks.flatMap((block) => {
     if (block.type !== "menu") return [];
     const menuId = menuSelectionId(block.fields.menu_id);
@@ -1019,7 +994,7 @@ const loadSiteContent = async (
     }
   }
 
-  const rawWebsite: Record<string, unknown> = isRecord(websites[0]) ? websites[0] : {};
+  const rawWebsite: Record<string, unknown> = isRecord(site) ? site : {};
   const requestedNavigationId = navigationId?.trim()
     || import.meta.env?.BACKSTAGE_NAVIGATION_ID?.trim()
     || optionalString(rawWebsite.header_navigation_id)

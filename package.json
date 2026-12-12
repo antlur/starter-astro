@@ -23,6 +23,7 @@
   },
   "dependencies": {
     "@antlur/backstage": "2.1.2",
+    "@antlur/backstage-astro": "file:packages/backstage-astro",
     "entities": "^8.1.0",
     "pdfjs-dist": "6.5.438",
     "sanitize-html": "^2.17.7",

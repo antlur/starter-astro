@@ -1,6 +1,6 @@
 import type { FormDefinition } from "@antlur/backstage";
 import type { BackstageFormDefinition, BackstageFormField, HeadlessPage } from "./content";
-import { BACKSTAGE_REQUEST_CONCURRENCY, mapWithConcurrency } from "./concurrency";
+import { BACKSTAGE_REQUEST_CONCURRENCY, mapWithConcurrency } from "@antlur/backstage-astro";
 
 interface FormDefinitionReader {
   forms: {

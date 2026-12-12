@@ -1,0 +1,42 @@
+---
+import { createBackstageClient, readSite, resolveCanonicalPageRoutes } from "@antlur/backstage-astro";
+import BaseLayout from "../layouts/BaseLayout.astro";
+
+export async function getStaticPaths() {
+  const source = import.meta.env.BACKSTAGE_SOURCE || "fixture";
+  if (source === "fixture") {
+    return [{ params: { slug: undefined }, props: { title: "Home" } }];
+  }
+  if (source !== "api") throw new Error("Set BACKSTAGE_SOURCE to fixture or api.");
+
+  const client = createBackstageClient({
+    token: import.meta.env.BACKSTAGE_API_KEY,
+    accountId: import.meta.env.BACKSTAGE_ACCOUNT_ID,
+    baseURL: import.meta.env.BACKSTAGE_API_URL,
+  });
+  const { pages, routePaths } = await readSite(client);
+  const routes = await resolveCanonicalPageRoutes(routePaths, pages, path => client.routes.resolve(path));
+  if (routes.unhandledPaths.length) {
+    throw new Error("Add route renderers for: " + routes.unhandledPaths.join(", "));
+  }
+  const paths = new Set(routes.pages.map(page => page.pathname));
+  if (!paths.has("/")) throw new Error("The website needs a public homepage.");
+  if (paths.size !== routes.pages.length) throw new Error("Duplicate canonical page paths.");
+
+  return routes.pages.map(({ pathname, title, meta, blocks, layout }) => {
+    if (layout || blocks.length) {
+      throw new Error(`Add a renderer for the assigned layout or blocks at ${pathname}.`);
+    }
+    return { params: { slug: pathname.slice(1, -1) || undefined }, props: { title, meta } };
+  });
+}
+
+interface Props {
+  title: string;
+  meta?: { title: string | null; description: string | null } | null;
+}
+const { title, meta } = Astro.props;
+---
+<BaseLayout title={meta?.title || title} description={meta?.description}>
+  <h1>{title}</h1>
+</BaseLayout>

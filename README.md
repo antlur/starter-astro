@@ -1,4 +1,15 @@
-# Backstage Headless Starter
+# Backstage Astro projects
+
+| Starting point | Use it for |
+| --- | --- |
+| Repository root (instructions below) | The existing restaurant template, including its blocks, layouts and setup manifest. |
+| [Blank starter](starters/blank/README.md) | Custom sites starting with a page shell and no predefined content blocks. |
+| [Shared integration](packages/backstage-astro/README.md) | Build-time SDK access and canonical CMS page resolution used by both. |
+
+The split is staged here so existing sites and pinned setup commits continue to work.
+Until the integration is published, keep the package and consumer together in this checkout.
+
+## Restaurant template
 
 A custom-site starting point using Astro and the framework-neutral Backstage SDK. Backstage owns the canonical public content routes, editable content, and media. Astro owns route templates, layouts, block renderers, and site-specific routes not represented in Backstage's graph.
 

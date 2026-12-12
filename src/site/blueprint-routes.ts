@@ -1,4 +1,4 @@
-import { BACKSTAGE_REQUEST_CONCURRENCY, mapWithConcurrency } from "../lib/backstage/concurrency";
+import { BACKSTAGE_REQUEST_CONCURRENCY, mapWithConcurrency } from "@antlur/backstage-astro";
 import { sanitizeRichText } from "../lib/sanitize-rich-text";
 import { mediaDimensions, safeAltText, safeSiteLinkUrl } from "../lib/safe-url";
 import { normalizeRoutePath } from "./routes";
