@@ -12,4 +12,6 @@ the build rather than disappearing.
 
 This base is preview-only: review the robots file and layout metadata before launch.
 During the split npm installs a packed copy of the sibling integration. Reinstall
-with `npm ci` after changing it. Do not copy this folder alone until the package is released.
+with `npm ci` after changing it. In a full checkout run `npm ci` at the root first
+so Vite can resolve the parent tsconfig. For a standalone checkout only include
+`starters/blank` and `packages/backstage-astro`, preserving their relative paths.
